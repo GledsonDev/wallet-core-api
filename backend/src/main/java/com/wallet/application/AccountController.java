@@ -41,7 +41,9 @@ public class AccountController {
     public Response register(RegisterAccountDTO dto) {
         try {
             Account account = accountService.registerAccount(dto.ownerName, dto.documentCpf, dto.rawPassword);
-            return Response.status(Response.Status.CREATED).entity(account).build();
+            return Response.status(Response.Status.CREATED)
+                .entity(AccountMeResponse.from(account))
+                .build();
         } catch (IllegalArgumentException e) {
             return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).build();
         }
@@ -55,7 +57,10 @@ public class AccountController {
     public Response getMyProfile() {
         UUID authenticatedAccountId = UUID.fromString(jwt.getName());
         Account account = accountService.findById(authenticatedAccountId);
-        return Response.ok(account).build();
+        if (account == null) {
+            return Response.status(Response.Status.NOT_FOUND).build();
+        }
+        return Response.ok(AccountMeResponse.from(account)).build();
     }
 
     @GET
@@ -75,12 +80,12 @@ public class AccountController {
     public Response suspendAccount(@PathParam("id") UUID accountId) {
         Account account = Account.findById(accountId);
         if (account == null) return Response.status(Response.Status.NOT_FOUND).build();
-        
+
         account.status = Account.AccountStatus.BLOCKED_SUSPICIOUS;
         account.persist();
         new AuditLog(accountId, "ACCOUNT_SUSPENDED", "Conta bloqueada por atividade suspeita").persist();
-        
-        return Response.ok(account).build();
+
+        return Response.ok(AccountMeResponse.from(account)).build();
     }
 
     @PATCH
@@ -90,11 +95,11 @@ public class AccountController {
     public Response closeAccount(@PathParam("id") UUID accountId) {
         Account account = Account.findById(accountId);
         if (account == null) return Response.status(Response.Status.NOT_FOUND).build();
-        
+
         account.status = Account.AccountStatus.CLOSED;
         account.persist();
         new AuditLog(accountId, "ACCOUNT_CLOSED", "Encerramento de conta solicitado").persist();
-        
-        return Response.ok(account).build();
+
+        return Response.ok(AccountMeResponse.from(account)).build();
     }
 }
