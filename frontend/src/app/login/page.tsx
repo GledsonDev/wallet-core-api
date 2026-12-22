@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Lock, User, ArrowRight, ShieldCheck } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -114,6 +115,16 @@ export default function LoginPage() {
             {!loading && <ArrowRight size={18} />}
           </button>
         </form>
+
+        <p className="text-center text-sm text-slate-400 mt-6">
+          Ainda não tem conta?{' '}
+          <Link
+            href="/register"
+            className="text-indigo-400 hover:text-indigo-300 font-medium"
+          >
+            Criar conta
+          </Link>
+        </p>
       </div>
     </div>
   );
