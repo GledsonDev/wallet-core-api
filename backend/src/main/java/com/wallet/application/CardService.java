@@ -1,6 +1,7 @@
 package com.wallet.application;
 
 import com.wallet.domain.Account;
+import com.wallet.domain.AuditLog;
 import com.wallet.domain.Card;
 import com.wallet.infrastructure.security.CryptoUtils;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -38,6 +39,7 @@ public class CardService {
         card.encryptedCvv = cryptoUtils.encrypt(rawCvv);
 
         card.persist();
+        new AuditLog(accountId, "CARD_ISSUED", "Tipo: " + type + " | Final: " + last4).persist();
         return card;
     }
 
@@ -57,6 +59,7 @@ public class CardService {
         }
         card.status = Card.CardStatus.BLOCKED;
         card.persist();
+        new AuditLog(accountId, "CARD_BLOCKED", "Cartão: " + card.cardNumberMasked).persist();
         return card;
     }
 
@@ -71,14 +74,18 @@ public class CardService {
         }
         card.status = Card.CardStatus.ACTIVE;
         card.persist();
+        new AuditLog(accountId, "CARD_UNBLOCKED", "Cartão: " + card.cardNumberMasked).persist();
         return card;
     }
 
+    @Transactional
     public String revealCvv(UUID cardId, UUID accountId) {
         Card card = findById(cardId);
         if (card == null || !card.accountId.equals(accountId) || card.status != Card.CardStatus.ACTIVE) {
             throw new IllegalArgumentException("Cartão inválido, bloqueado ou inativo.");
         }
-        return cryptoUtils.decrypt(card.encryptedCvv);
+        String decryptedCvv = cryptoUtils.decrypt(card.encryptedCvv);
+        new AuditLog(accountId, "CARD_CVV_REVEALED", "Cartão: " + card.cardNumberMasked).persist();
+        return decryptedCvv;
     }
 }

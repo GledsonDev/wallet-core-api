@@ -141,7 +141,6 @@ public class AccountService {
         }
 
         String normalizedKey = destinationKey.trim();
-        // Se for e-mail, normaliza para minúsculas; se for CPF com máscara (000.000.000-00), remove pontuação
         if (normalizedKey.contains("@")) {
             normalizedKey = normalizedKey.toLowerCase();
         } else if (normalizedKey.matches("\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}")) {
@@ -182,6 +181,18 @@ public class AccountService {
         );
         creditTransaction.status = "COMPLETED";
         creditTransaction.persist();
+
+        new AuditLog(
+            sourceAccountId,
+            "PIX_TRANSFER_SENT",
+            "Valor: R$ " + amount + " | Chave: " + pixKey.keyType
+        ).persist();
+
+        new AuditLog(
+            destinationAccount.id,
+            "PIX_TRANSFER_RECEIVED",
+            "Valor: R$ " + amount
+        ).persist();
 
         return debitTransaction;
     }
