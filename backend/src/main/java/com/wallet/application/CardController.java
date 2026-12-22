@@ -6,6 +6,7 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import java.util.List;
 import java.util.UUID;
 import org.eclipse.microprofile.jwt.JsonWebToken;
 import org.eclipse.microprofile.openapi.annotations.Operation;
@@ -40,7 +41,7 @@ public class CardController {
         try {
             UUID authenticatedAccountId = UUID.fromString(jwt.getName());
             Card card = cardService.issueCard(authenticatedAccountId, dto.type);
-            return Response.status(Response.Status.CREATED).entity(card).build();
+            return Response.status(Response.Status.CREATED).entity(CardResponseDTO.from(card)).build();
         } catch (IllegalArgumentException e) {
             return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).build();
         }
@@ -51,7 +52,11 @@ public class CardController {
     @Operation(summary = "Listar meus cartões")
     public Response listMyCards() {
         UUID authenticatedAccountId = UUID.fromString(jwt.getName());
-        return Response.ok(cardService.listCardsByAccount(authenticatedAccountId)).build();
+        List<CardResponseDTO> cards = cardService.listCardsByAccount(authenticatedAccountId)
+            .stream()
+            .map(CardResponseDTO::from)
+            .toList();
+        return Response.ok(cards).build();
     }
 
     @PATCH
@@ -60,11 +65,25 @@ public class CardController {
     @Operation(summary = "Bloquear cartão")
     public Response blockCard(@PathParam("cardId") UUID cardId) {
         try {
-            // Futuro: Validar se o cartão pertence ao utilizador logado
-            Card card = cardService.blockCard(cardId);
-            return Response.ok(card).build();
+            UUID authenticatedAccountId = UUID.fromString(jwt.getName());
+            Card card = cardService.blockCard(cardId, authenticatedAccountId);
+            return Response.ok(CardResponseDTO.from(card)).build();
         } catch (IllegalArgumentException e) {
             return Response.status(Response.Status.NOT_FOUND).entity(e.getMessage()).build();
+        }
+    }
+
+    @PATCH
+    @Path("/{cardId}/unblock")
+    @RolesAllowed("USER")
+    @Operation(summary = "Desbloquear cartão")
+    public Response unblockCard(@PathParam("cardId") UUID cardId) {
+        try {
+            UUID authenticatedAccountId = UUID.fromString(jwt.getName());
+            Card card = cardService.unblockCard(cardId, authenticatedAccountId);
+            return Response.ok(CardResponseDTO.from(card)).build();
+        } catch (IllegalArgumentException e) {
+            return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).build();
         }
     }
 
@@ -74,7 +93,8 @@ public class CardController {
     @Operation(summary = "Revelar CVV do cartão original")
     public Response revealCvv(@PathParam("cardId") UUID cardId) {
         try {
-            String decryptedCvv = cardService.revealCvv(cardId);
+            UUID authenticatedAccountId = UUID.fromString(jwt.getName());
+            String decryptedCvv = cardService.revealCvv(cardId, authenticatedAccountId);
             return Response.ok("{\"cvv\": \"" + decryptedCvv + "\"}").build();
         } catch (IllegalArgumentException e) {
             return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).build();

@@ -12,25 +12,37 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Provider
 public class RateLimitingFilter implements ContainerRequestFilter {
-    
+
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
 
     @Override
     public void filter(ContainerRequestContext requestContext) {
-        // Num cenário real de produção, utiliza-se o cabeçalho X-Forwarded-For
-        String ip = requestContext.getUriInfo().getBaseUri().getHost(); 
+        // Não consome cota em requisições de preflight CORS
+        if ("OPTIONS".equalsIgnoreCase(requestContext.getMethod())) {
+            return;
+        }
+
+        String forwardedFor = requestContext.getHeaderString("X-Forwarded-For");
+        String ip = (forwardedFor != null && !forwardedFor.isBlank())
+            ? forwardedFor.split(",")[0].trim()
+            : requestContext.getUriInfo().getBaseUri().getHost();
+
         Bucket bucket = buckets.computeIfAbsent(ip, this::createNewBucket);
-        
+
         if (!bucket.tryConsume(1)) {
-            requestContext.abortWith(Response.status(429).entity("Limite de requisições excedido. Tente novamente mais tarde.").build());
+            requestContext.abortWith(
+                Response.status(429)
+                    .entity("Limite de requisições excedido. Tente novamente mais tarde.")
+                    .build()
+            );
         }
     }
 
     private Bucket createNewBucket(String key) {
         return Bucket.builder()
             .addLimit(Bandwidth.builder()
-                .capacity(10)
-                .refillGreedy(10, Duration.ofMinutes(1))
+                .capacity(100)
+                .refillGreedy(100, Duration.ofMinutes(1))
                 .build())
             .build();
     }

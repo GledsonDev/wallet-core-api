@@ -34,7 +34,6 @@ public class CardService {
         String last4 = String.format("%04d", random.nextInt(10000));
         card.cardNumberMasked = "**** **** **** " + last4;
 
-        // Gera e encripta o CVV com AES-256
         String rawCvv = String.format("%03d", random.nextInt(1000));
         card.encryptedCvv = cryptoUtils.encrypt(rawCvv);
 
@@ -51,9 +50,9 @@ public class CardService {
     }
 
     @Transactional
-    public Card blockCard(UUID cardId) {
+    public Card blockCard(UUID cardId, UUID accountId) {
         Card card = findById(cardId);
-        if (card == null) {
+        if (card == null || !card.accountId.equals(accountId)) {
             throw new IllegalArgumentException("Cartão não encontrado.");
         }
         card.status = Card.CardStatus.BLOCKED;
@@ -62,9 +61,9 @@ public class CardService {
     }
 
     @Transactional
-    public Card unblockCard(UUID cardId) {
+    public Card unblockCard(UUID cardId, UUID accountId) {
         Card card = findById(cardId);
-        if (card == null) {
+        if (card == null || !card.accountId.equals(accountId)) {
             throw new IllegalArgumentException("Cartão não encontrado.");
         }
         if (card.status == Card.CardStatus.CANCELLED) {
@@ -75,12 +74,11 @@ public class CardService {
         return card;
     }
 
-    public String revealCvv(UUID cardId) {
+    public String revealCvv(UUID cardId, UUID accountId) {
         Card card = findById(cardId);
-        if (card == null || card.status != Card.CardStatus.ACTIVE) {
-            throw new IllegalArgumentException("Cartão inválido ou inativo.");
+        if (card == null || !card.accountId.equals(accountId) || card.status != Card.CardStatus.ACTIVE) {
+            throw new IllegalArgumentException("Cartão inválido, bloqueado ou inativo.");
         }
-        // Descriptografa o CVV usando AES-256
         return cryptoUtils.decrypt(card.encryptedCvv);
     }
 }

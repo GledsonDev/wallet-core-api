@@ -4,6 +4,7 @@ import com.wallet.domain.Transaction;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
@@ -38,14 +39,23 @@ public class PixController {
     @Inject
     AccountService accountService;
 
+    @GET
+    @Path("/keys")
+    @RolesAllowed("USER")
+    @Operation(summary = "Listar minhas chaves Pix", description = "Retorna todas as chaves Pix associadas à conta autenticada.")
+    public Response listKeys() {
+        UUID authenticatedAccountId = UUID.fromString(jwt.getName());
+        return Response.ok(accountService.listPixKeys(authenticatedAccountId)).build();
+    }
+
     @POST
     @Path("/keys")
     @RolesAllowed("USER")
-    @Operation(summary = "Registar Chave Pix", description = "Associa uma nova chave Pix à conta autenticada.")
+    @Operation(summary = "Registrar Chave Pix", description = "Associa uma nova chave Pix à conta autenticada.")
     public Response registerKey(PixKeyRequestDTO dto) {
         try {
             UUID authenticatedAccountId = UUID.fromString(jwt.getName());
-            com.wallet.domain.PixKey pixKey = accountService.registerPixKey(authenticatedAccountId, dto.keyValue, dto.keyType);
+            PixKeyResponseDTO pixKey = accountService.registerPixKey(authenticatedAccountId, dto.keyValue, dto.keyType);
             return Response.status(Response.Status.CREATED).entity(pixKey).build();
         } catch (IllegalArgumentException e) {
             return Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).build();
@@ -54,7 +64,7 @@ public class PixController {
 
     @POST
     @RolesAllowed("USER")
-    @Operation(summary = "Realizar transferência Pix", description = "Efetua transferência atômica utilizando o CPF de destino.")
+    @Operation(summary = "Realizar transferência Pix", description = "Efetua transferência atômica utilizando qualquer chave Pix (CPF, E-mail, Telefone ou Aleatória).")
     @APIResponses({
         @APIResponse(responseCode = "201", description = "Transferência realizada com sucesso"),
         @APIResponse(responseCode = "400", description = "Erro de validação, saldo insuficiente ou chave de idempotência repetida")
@@ -62,10 +72,13 @@ public class PixController {
     public Response transfer(PixRequestDTO dto) {
         try {
             UUID authenticatedAccountId = UUID.fromString(jwt.getName());
+            String targetKey = (dto.destinationKey != null && !dto.destinationKey.isBlank())
+                ? dto.destinationKey
+                : dto.destinationCpf;
 
             Transaction transaction = accountService.executePixTransfer(
-                authenticatedAccountId, 
-                dto.destinationCpf, 
+                authenticatedAccountId,
+                targetKey,
                 dto.amount,
                 dto.idempotencyKey
             );

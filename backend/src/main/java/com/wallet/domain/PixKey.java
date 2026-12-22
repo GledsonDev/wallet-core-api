@@ -17,5 +17,5 @@ public class PixKey extends PanacheEntityBase {
     @Enumerated(EnumType.STRING)
     public KeyType keyType;
     
-    public enum KeyType { CPF, EMAIL, RANDOM }
+    public enum KeyType { CPF, EMAIL, PHONE, RANDOM }
 }

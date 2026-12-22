@@ -23,20 +23,22 @@ public class TransactionWorker {
             return;
         }
 
-        if ("DEBIT".equals(tx.type)) {
+        if ("DEBIT".equalsIgnoreCase(tx.type)) {
             if (account.balance.compareTo(tx.amount) < 0) {
-                tx.status = "FAILED"; // Saldo insuficiente
+                tx.status = "FAILED";
             } else {
                 account.balance = account.balance.subtract(tx.amount);
                 tx.status = "COMPLETED";
             }
-        } else if ("CREDIT".equals(tx.type)) {
+        } else if ("CREDIT".equalsIgnoreCase(tx.type) || "DEPOSIT".equalsIgnoreCase(tx.type)) {
             account.balance = account.balance.add(tx.amount);
             tx.status = "COMPLETED";
+        } else {
+            tx.status = "FAILED";
         }
-        
+
         account.persist();
         tx.persist();
-        System.out.println("[WORKER] Transação processada. Novo saldo: " + account.balance);
+        System.out.println("[WORKER] Transação processada (" + tx.status + "). Novo saldo: " + account.balance);
     }
 }

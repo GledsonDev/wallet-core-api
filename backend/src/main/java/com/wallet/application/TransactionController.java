@@ -10,6 +10,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -20,14 +21,25 @@ public class TransactionController {
 
     @Inject
     IdempotencyService idempotencyService;
-    
+
     @Inject
     TransactionProducer producer;
 
     @POST
     @Transactional
     public Response createTransaction(TransactionRequestDTO dto) {
-        // 1. Validar se a conta existe e se está com status ativo
+        if (dto.amount == null || dto.amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return Response.status(400).entity("O valor deve ser maior que zero.").build();
+        }
+
+        String normalizedType = dto.type == null ? "" : dto.type.trim().toUpperCase();
+        if ("DEPOSIT".equals(normalizedType)) {
+            normalizedType = "CREDIT";
+        }
+        if (!"CREDIT".equals(normalizedType) && !"DEBIT".equals(normalizedType)) {
+            return Response.status(400).entity("Tipo inválido. Use CREDIT ou DEBIT.").build();
+        }
+
         Account account = Account.findById(dto.accountId);
         if (account == null) {
             return Response.status(404).entity("Conta não encontrada.").build();
@@ -39,27 +51,21 @@ public class TransactionController {
                            .build();
         }
 
-        // 2. Barrar duplicidade em milissegundos via Redis
         if (idempotencyService.isDuplicate(dto.idempotencyKey)) {
             return Response.status(409).entity("Transação duplicada interceptada pelo Cache.").build();
         }
 
-        // 3. Salvar transação no banco relacional como PENDENTE
-        Transaction tx = new Transaction(dto.accountId, dto.amount, dto.type, dto.idempotencyKey);
+        Transaction tx = new Transaction(dto.accountId, dto.amount, normalizedType, dto.idempotencyKey);
         tx.persist();
 
-        // 4. Enviar evento para processamento assíncrono
         producer.sendTransactionToQueue(tx.id);
 
-        // 5. Retornar 202 Accepted (Em processamento)
         return Response.status(202).entity(tx).build();
     }
 
     @GET
     public Response getTransactions(@QueryParam("accountId") UUID accountId) {
-        // Buscar transações ordenadas da mais recente para a mais antiga usando Panache
         List<Transaction> transactions = Transaction.find("accountId = ?1 order by createdAt desc", accountId).list();
-        
         return Response.ok(transactions).build();
     }
 }
