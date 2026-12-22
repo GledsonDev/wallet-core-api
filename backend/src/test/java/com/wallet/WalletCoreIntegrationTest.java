@@ -177,11 +177,17 @@ public class WalletCoreIntegrationTest {
             .statusCode(200)
             .body("balance", comparesEqualTo(150.0f));
 
-        // 4. Ciclo completo de Cartão (Emitir -> Revelar CVV -> Bloquear -> Desbloquear)
+        // 4. Ciclo completo de Cartão (Emitir -> SToken + Revelar CVV -> Bloquear -> Desbloquear)
         String cardId = given()
             .auth().oauth2(tokenOrigin)
             .contentType(ContentType.JSON)
-            .body(Map.of("type", "VIRTUAL"))
+            .body(Map.of(
+                "tier", "PLATINUM",
+                "cardFunction", "CREDIT",
+                "dueDay", 10,
+                "creditLimit", 8000,
+                "rewardProgram", "POINTS"
+            ))
         .when()
             .post("/api/v1/cards")
         .then()
@@ -191,13 +197,28 @@ public class WalletCoreIntegrationTest {
             .extract()
             .path("id");
 
-        given()
+        String stoken = given()
             .auth().oauth2(tokenOrigin)
         .when()
-            .get("/api/v1/cards/" + cardId + "/reveal-cvv")
+            .get("/api/v1/security/stoken")
         .then()
             .statusCode(200)
-            .body("cvv", not(emptyOrNullString()));
+            .extract()
+            .path("token");
+
+        given()
+            .auth().oauth2(tokenOrigin)
+            .contentType(ContentType.JSON)
+            .body(Map.of(
+                "password", "senha123",
+                "stoken", stoken
+            ))
+        .when()
+            .post("/api/v1/cards/" + cardId + "/reveal")
+        .then()
+            .statusCode(200)
+            .body("cvv", notNullValue())
+            .body("numberComplete", equalTo(false));
 
         given()
             .auth().oauth2(tokenOrigin)

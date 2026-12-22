@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Download,
+  FileText,
   RefreshCw,
   Search,
 } from 'lucide-react';
@@ -20,10 +21,16 @@ interface StatementItem {
   amount?: number;
   status?: string;
   idempotencyKey?: string;
+  endToEndId?: string;
+  txid?: string;
+  infoPagador?: string;
+  pixKeyType?: string;
+  counterpartyName?: string;
+  counterpartyDocumentMasked?: string;
   createdAt?: string;
 }
 
-function formatCurrency(value: number) {
+function formatBRL(value: number) {
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
     currency: 'BRL',
@@ -41,6 +48,17 @@ function formatDate(raw?: string) {
     hour: '2-digit',
     minute: '2-digit',
   }).format(date);
+}
+
+function statusPill(status: string) {
+  switch (status) {
+    case 'COMPLETED':
+      return 'bg-[var(--sw-success-bg)] text-[var(--sw-success)]';
+    case 'FAILED':
+      return 'bg-[var(--sw-danger-bg)] text-[var(--sw-danger)]';
+    default:
+      return 'bg-[var(--sw-warning-bg)] text-[var(--sw-warning)]';
+  }
 }
 
 export default function ExtractPage() {
@@ -68,11 +86,13 @@ export default function ExtractPage() {
       });
       setItems(list);
     } catch (err: any) {
-      if (err.response?.status !== 401) {
+      if (err.response?.status === 401) {
+        router.replace('/login');
+      } else {
         setError(
           err.response?.data?.message ||
             (typeof err.response?.data === 'string' ? err.response.data : null) ||
-            'Não foi possível carregar o livro-razão.'
+            'Não foi possível carregar o extrato.'
         );
       }
     } finally {
@@ -97,17 +117,17 @@ export default function ExtractPage() {
       const normalizedType = isCredit ? 'CREDIT' : 'DEBIT';
       const txStatus = (tx.status ?? '').toUpperCase();
 
-      if (typeFilter !== 'ALL' && normalizedType !== typeFilter) {
-        return false;
-      }
-      if (statusFilter !== 'ALL' && txStatus !== statusFilter) {
-        return false;
-      }
+      if (typeFilter !== 'ALL' && normalizedType !== typeFilter) return false;
+      if (statusFilter !== 'ALL' && txStatus !== statusFilter) return false;
+
       if (query) {
         const haystack = [
           tx.id ?? '',
+          tx.endToEndId ?? '',
+          tx.txid ?? '',
+          tx.counterpartyName ?? '',
+          tx.infoPagador ?? '',
           tx.idempotencyKey ?? '',
-          tx.type ?? '',
           tx.status ?? '',
         ]
           .join(' ')
@@ -121,35 +141,58 @@ export default function ExtractPage() {
   const summary = useMemo(() => {
     let totalCredit = 0;
     let totalDebit = 0;
-
     for (const tx of items) {
+      const status = (tx.status ?? '').toUpperCase();
+      if (status === 'FAILED') continue;
       const amount = Math.abs(Number(tx.amount ?? 0));
       const txType = (tx.type ?? '').toUpperCase();
-      const isCredit = txType === 'CREDIT' || txType === 'DEPOSIT';
-      const status = (tx.status ?? '').toUpperCase();
-
-      if (status === 'FAILED') continue;
-      if (isCredit) totalCredit += amount;
+      if (txType === 'CREDIT' || txType === 'DEPOSIT') totalCredit += amount;
       else totalDebit += amount;
     }
-
-    return {
-      totalCredit,
-      totalDebit,
-      net: totalCredit - totalDebit,
-    };
+    return { totalCredit, totalDebit, net: totalCredit - totalDebit };
   }, [items]);
 
   function handleExportCsv() {
-    const headers = ['ID', 'Tipo', 'Status', 'Valor', 'Idempotencia', 'Data'];
-    const rows = filteredItems.map((tx) => [
-      tx.id ?? '',
-      tx.type ?? '',
-      tx.status ?? '',
-      Number(tx.amount ?? 0).toFixed(2),
-      tx.idempotencyKey ?? '',
-      tx.createdAt ?? '',
-    ]);
+    const headers = [
+      'ID',
+      'Tipo',
+      'Operacao',
+      'Contraparte',
+      'DocumentoMascarado',
+      'EndToEndId',
+      'Txid',
+      'InfoPagador',
+      'Status',
+      'Valor',
+      'Idempotencia',
+      'Data',
+    ];
+    const rows = filteredItems.map((tx) => {
+      const isCredit =
+        (tx.type ?? '').toUpperCase() === 'CREDIT' ||
+        (tx.type ?? '').toUpperCase() === 'DEPOSIT';
+      const label = tx.counterpartyName
+        ? isCredit
+          ? 'Pix Recebido'
+          : 'Pix Enviado'
+        : isCredit
+        ? 'Deposito'
+        : 'Debito';
+      return [
+        tx.id ?? '',
+        tx.type ?? '',
+        label,
+        tx.counterpartyName ?? '',
+        tx.counterpartyDocumentMasked ?? '',
+        tx.endToEndId ?? '',
+        tx.txid ?? '',
+        tx.infoPagador ?? '',
+        tx.status ?? '',
+        Number(tx.amount ?? 0).toFixed(2),
+        tx.idempotencyKey ?? '',
+        tx.createdAt ?? '',
+      ];
+    });
 
     const csv = [headers, ...rows]
       .map((row) =>
@@ -163,225 +206,253 @@ export default function ExtractPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `livro-razao-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `extrato-samsung-wallet-${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-6 md:p-10">
-      <div className="max-w-5xl mx-auto space-y-8">
-        <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-800 pb-6">
-          <div>
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white transition-colors mb-2"
-            >
-              <ArrowLeft size={16} />
-              Voltar ao Dashboard
-            </Link>
-            <h1 className="text-2xl font-bold text-white">Livro-Razão</h1>
-            <p className="text-sm text-slate-400">
-              Histórico contábil completo com filtros, chaves de idempotência e exportação CSV.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              onClick={loadExtract}
-              disabled={loading}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-sm text-slate-300 transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-              Atualizar
-            </button>
-            <button
-              onClick={handleExportCsv}
-              disabled={filteredItems.length === 0}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-sm font-medium text-white transition-colors cursor-pointer"
-            >
-              <Download size={16} />
-              Exportar CSV
-            </button>
-          </div>
-        </header>
-
-        {error && (
-          <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-sm">
-            {error}
-          </div>
-        )}
-
-        {/* Resumo Contábil */}
-        <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <p className="text-xs text-slate-400 uppercase tracking-wider">
-              Entradas (válidas)
-            </p>
-            <p className="text-2xl font-bold text-emerald-400 mt-2">
-              + {formatCurrency(summary.totalCredit)}
-            </p>
-          </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <p className="text-xs text-slate-400 uppercase tracking-wider">
-              Saídas (válidas)
-            </p>
-            <p className="text-2xl font-bold text-rose-400 mt-2">
-              - {formatCurrency(summary.totalDebit)}
-            </p>
-          </div>
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-            <p className="text-xs text-slate-400 uppercase tracking-wider">
-              Saldo líquido
-            </p>
-            <p className="text-2xl font-bold text-white mt-2">
-              {formatCurrency(summary.net)}
-            </p>
-          </div>
-        </section>
-
-        {/* Filtros */}
-        <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col md:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search
-              size={16}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
-            />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar por ID ou chave de idempotência..."
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500"
-            />
-          </div>
-
-          <select
-            value={typeFilter}
-            onChange={(e) =>
-              setTypeFilter(e.target.value as 'ALL' | 'CREDIT' | 'DEBIT')
-            }
-            className="bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500"
+    <div className="max-w-6xl mx-auto px-4 sm:px-8 py-8 space-y-6">
+      <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+        <div className="space-y-1.5">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--sw-text-secondary)] hover:text-[var(--sw-text)] transition-colors"
           >
-            <option value="ALL">Todos os tipos</option>
-            <option value="CREDIT">Crédito / Depósito</option>
-            <option value="DEBIT">Débito / Pix</option>
-          </select>
+            <ArrowLeft size={15} />
+            Voltar ao início
+          </Link>
+          <h1 className="text-[28px] font-bold tracking-tight text-[var(--sw-text)]">
+            Extrato &amp; Livro-Razão
+          </h1>
+          <p className="text-[13px] text-[var(--sw-text-secondary)]">
+            Consulte lançamentos, identifique pagador/recebedor e emita comprovantes em PDF.
+          </p>
+        </div>
 
-          <select
-            value={statusFilter}
-            onChange={(e) =>
-              setStatusFilter(
-                e.target.value as 'ALL' | 'COMPLETED' | 'PENDING' | 'FAILED'
-              )
-            }
-            className="bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500"
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={loadExtract}
+            disabled={loading}
+            className="inline-flex items-center gap-2 px-4 py-2.5 samsung-btn-outline text-[13px] font-semibold cursor-pointer disabled:opacity-50"
           >
-            <option value="ALL">Todos os status</option>
-            <option value="COMPLETED">COMPLETED</option>
-            <option value="PENDING">PENDING</option>
-            <option value="FAILED">FAILED</option>
-          </select>
-        </section>
+            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+            Atualizar
+          </button>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={filteredItems.length === 0}
+            className="samsung-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-[13px] font-semibold disabled:opacity-40 cursor-pointer"
+          >
+            <Download size={15} />
+            Exportar CSV
+          </button>
+        </div>
+      </header>
 
-        {/* Tabela de Lançamentos */}
-        <section className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-          {loading ? (
-            <div className="p-6 space-y-3">
-              {[1, 2, 3, 4].map((i) => (
-                <div
-                  key={i}
-                  className="h-14 rounded-xl bg-slate-950/70 border border-slate-800/60 animate-pulse"
-                />
-              ))}
-            </div>
-          ) : filteredItems.length === 0 ? (
-            <div className="p-12 text-center text-sm text-slate-500">
-              Nenhum lançamento encontrado com os filtros atuais.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-800 text-xs uppercase tracking-wider text-slate-400 bg-slate-950/50">
-                    <th className="py-3.5 px-5">Operação</th>
-                    <th className="py-3.5 px-5">Status</th>
-                    <th className="py-3.5 px-5">Idempotência</th>
-                    <th className="py-3.5 px-5">Data</th>
-                    <th className="py-3.5 px-5 text-right">Valor</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800 text-sm">
-                  {filteredItems.map((tx, idx) => {
-                    const txType = (tx.type ?? '').toUpperCase();
-                    const isCredit = txType === 'CREDIT' || txType === 'DEPOSIT';
-                    const amount = Math.abs(Number(tx.amount ?? 0));
-                    const status = (tx.status ?? '').toUpperCase();
+      {error && (
+        <div className="p-4 rounded-2xl sw-alert-danger text-[13px]">
+          {error}
+        </div>
+      )}
 
-                    return (
-                      <tr key={tx.id ?? idx} className="hover:bg-slate-800/30">
-                        <td className="py-4 px-5">
-                          <div className="flex items-center gap-3">
-                            <span
-                              className={`w-8 h-8 rounded-lg flex items-center justify-center ${
-                                isCredit
-                                  ? 'bg-emerald-500/10 text-emerald-400'
-                                  : 'bg-rose-500/10 text-rose-400'
-                              }`}
-                            >
-                              {isCredit ? (
-                                <ArrowDownLeft size={16} />
-                              ) : (
-                                <ArrowUpRight size={16} />
-                              )}
-                            </span>
-                            <div>
-                              <p className="font-medium text-white">
-                                {isCredit ? 'Crédito / Depósito' : 'Débito / Pix'}
-                              </p>
-                              {tx.id && (
-                                <p className="text-[11px] font-mono text-slate-500">
-                                  {tx.id}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-4 px-5">
+      <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="samsung-card p-6">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sw-text-muted)]">
+            Entradas válidas
+          </p>
+          <p className="text-[24px] font-bold text-[var(--sw-success)] tabular-nums mt-1.5">
+            + {formatBRL(summary.totalCredit)}
+          </p>
+        </div>
+        <div className="samsung-card p-6">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sw-text-muted)]">
+            Saídas válidas
+          </p>
+          <p className="text-[24px] font-bold text-[var(--sw-text)] tabular-nums mt-1.5">
+            - {formatBRL(summary.totalDebit)}
+          </p>
+        </div>
+        <div className="samsung-card p-6">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sw-text-muted)]">
+            Saldo líquido
+          </p>
+          <p className="text-[24px] font-bold text-[var(--sw-blue)] tabular-nums mt-1.5">
+            {formatBRL(summary.net)}
+          </p>
+        </div>
+      </section>
+
+      <section className="samsung-card p-4 flex flex-col md:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search
+            size={16}
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--sw-text-muted)]"
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar por nome, EndToEndId, txid, mensagem ou idempotência..."
+            className="w-full sw-input rounded-full pl-11 pr-4 py-2.5 text-[13px]"
+          />
+        </div>
+
+        <select
+          value={typeFilter}
+          onChange={(e) =>
+            setTypeFilter(e.target.value as 'ALL' | 'CREDIT' | 'DEBIT')
+          }
+          className="sw-input rounded-full px-4 py-2.5 text-[13px] font-medium"
+        >
+          <option value="ALL">Todos os tipos</option>
+          <option value="CREDIT">Entradas / Crédito</option>
+          <option value="DEBIT">Saídas / Débito</option>
+        </select>
+
+        <select
+          value={statusFilter}
+          onChange={(e) =>
+            setStatusFilter(
+              e.target.value as 'ALL' | 'COMPLETED' | 'PENDING' | 'FAILED'
+            )
+          }
+          className="sw-input rounded-full px-4 py-2.5 text-[13px] font-medium"
+        >
+          <option value="ALL">Todos os status</option>
+          <option value="COMPLETED">COMPLETED</option>
+          <option value="PENDING">PENDING</option>
+          <option value="FAILED">FAILED</option>
+        </select>
+      </section>
+
+      <section className="samsung-card overflow-hidden">
+        <div className="px-6 py-4 border-b border-[var(--sw-border)] flex items-center justify-between">
+          <h2 className="text-[15px] font-bold text-[var(--sw-text)]">Lançamentos</h2>
+          <span className="text-[12px] text-[var(--sw-text-muted)] tabular-nums">
+            {filteredItems.length} {filteredItems.length === 1 ? 'registro' : 'registros'}
+          </span>
+        </div>
+
+        {loading ? (
+          <div className="p-6 space-y-3">
+            {[1, 2, 3, 4].map((i) => (
+              <div
+                key={i}
+                className="h-14 rounded-2xl bg-[var(--sw-surface-muted)] animate-pulse"
+              />
+            ))}
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="p-12 text-center text-[13px] text-[var(--sw-text-muted)]">
+            Nenhum lançamento encontrado com os filtros aplicados.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[var(--sw-border)] text-[11px] font-semibold uppercase tracking-wider text-[var(--sw-text-muted)] bg-[var(--sw-surface-muted)]">
+                  <th className="py-3.5 px-6">Operação / Contraparte</th>
+                  <th className="py-3.5 px-4">Status</th>
+                  <th className="py-3.5 px-4">EndToEndId / Ref.</th>
+                  <th className="py-3.5 px-4">Data</th>
+                  <th className="py-3.5 px-4 text-right">Valor</th>
+                  <th className="py-3.5 px-6 text-right">Comprovante</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--sw-border)] text-[13px]">
+                {filteredItems.map((tx, idx) => {
+                  const txType = (tx.type ?? '').toUpperCase();
+                  const isCredit = txType === 'CREDIT' || txType === 'DEPOSIT';
+                  const amount = Math.abs(Number(tx.amount ?? 0));
+                  const status = (tx.status ?? '').toUpperCase();
+
+                  return (
+                    <tr
+                      key={tx.id ?? idx}
+                      className="hover:bg-[var(--sw-surface-muted)] transition-colors"
+                    >
+                      <td className="py-4 px-6">
+                        <div className="flex items-center gap-3">
                           <span
-                            className={`text-xs px-2.5 py-0.5 rounded-full font-medium ${
-                              status === 'COMPLETED'
-                                ? 'bg-emerald-500/10 text-emerald-400'
-                                : status === 'FAILED'
-                                ? 'bg-rose-500/10 text-rose-400'
-                                : 'bg-amber-500/10 text-amber-400'
+                            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
+                              isCredit
+                                ? 'bg-[var(--sw-success-bg)] text-[var(--sw-success)]'
+                                : 'bg-[var(--sw-surface-muted)] text-[var(--sw-text)]'
                             }`}
                           >
-                            {status || '—'}
+                            {isCredit ? (
+                              <ArrowDownLeft size={16} />
+                            ) : (
+                              <ArrowUpRight size={16} />
+                            )}
                           </span>
-                        </td>
-                        <td className="py-4 px-5 font-mono text-xs text-slate-400 max-w-[200px] truncate">
-                          {tx.idempotencyKey || '—'}
-                        </td>
-                        <td className="py-4 px-5 text-slate-400 whitespace-nowrap">
-                          {formatDate(tx.createdAt)}
-                        </td>
-                        <td
-                          className={`py-4 px-5 text-right font-semibold whitespace-nowrap ${
-                            isCredit ? 'text-emerald-400' : 'text-rose-400'
-                          }`}
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[var(--sw-text)] truncate">
+                              {tx.counterpartyName
+                                ? `${isCredit ? 'De' : 'Para'} ${tx.counterpartyName}`
+                                : isCredit
+                                ? 'Depósito em conta'
+                                : 'Débito em conta'}
+                            </p>
+                            <p className="text-[11px] text-[var(--sw-text-muted)] truncate tabular-nums">
+                              {tx.counterpartyDocumentMasked
+                                ? `${tx.counterpartyDocumentMasked}`
+                                : tx.infoPagador || (isCredit ? 'Crédito assíncrono' : 'Liquidação interna')}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        <span
+                          className={`text-[10px] px-2.5 py-1 rounded-full font-semibold ${statusPill(
+                            status
+                          )}`}
                         >
-                          {isCredit ? '+' : '-'} {formatCurrency(amount)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      </div>
+                          {status || '—'}
+                        </span>
+                      </td>
+
+                      <td className="py-4 px-4 font-mono text-[11px] text-[var(--sw-text-secondary)] max-w-[190px] truncate">
+                        {tx.endToEndId || tx.idempotencyKey || '—'}
+                      </td>
+
+                      <td className="py-4 px-4 text-[var(--sw-text-secondary)] whitespace-nowrap tabular-nums text-[12px]">
+                        {formatDate(tx.createdAt)}
+                      </td>
+
+                      <td
+                        className={`py-4 px-4 text-right font-bold whitespace-nowrap tabular-nums ${
+                          isCredit ? 'text-[var(--sw-success)]' : 'text-[var(--sw-text)]'
+                        }`}
+                      >
+                        {isCredit ? '+' : '-'} {formatBRL(amount)}
+                      </td>
+
+                      <td className="py-4 px-6 text-right whitespace-nowrap">
+                        {tx.id ? (
+                          <Link
+                            href={`/extract/${tx.id}`}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 samsung-btn-outline text-[11px] font-semibold"
+                          >
+                            <FileText size={13} />
+                            Abrir
+                          </Link>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

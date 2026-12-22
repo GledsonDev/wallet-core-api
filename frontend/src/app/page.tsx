@@ -6,34 +6,44 @@ import { useRouter } from 'next/navigation';
 import {
   ArrowDownLeft,
   ArrowUpRight,
+  Award,
+  Barcode,
+  ChevronRight,
   CreditCard,
   Eye,
   EyeOff,
-  LogOut,
-  PlusCircle,
-  RefreshCw,
+  HandCoins,
+  History,
+  Plus,
   Send,
+  UserCog,
   Wallet,
   X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { SamsungLogo } from '@/components/SamsungLogo';
 
-interface AccountProfile {
+interface AccountMe {
   id: string;
   ownerName: string;
   balance: number;
   status: string;
+  email?: string;
+  phone?: string;
+  rewardsPoints?: number;
 }
 
-interface StatementItem {
+interface TransactionItem {
   id?: string;
   type?: string;
   amount?: number;
   status?: string;
+  endToEndId?: string;
+  counterpartyName?: string;
   createdAt?: string;
 }
 
-function formatCurrency(value: number) {
+function formatBRL(value: number) {
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
     currency: 'BRL',
@@ -42,47 +52,49 @@ function formatCurrency(value: number) {
 
 function formatDate(raw?: string) {
   if (!raw) return '—';
-  const date = new Date(raw);
-  if (Number.isNaN(date.getTime())) return raw;
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return raw;
   return new Intl.DateTimeFormat('pt-BR', {
     day: '2-digit',
-    month: '2-digit',
+    month: 'short',
     hour: '2-digit',
     minute: '2-digit',
-  }).format(date);
+  }).format(d);
 }
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [account, setAccount] = useState<AccountProfile | null>(null);
-  const [statement, setStatement] = useState<StatementItem[]>([]);
-  const [showBalance, setShowBalance] = useState(true);
+  const [account, setAccount] = useState<AccountMe | null>(null);
+  const [statement, setStatement] = useState<TransactionItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showBalance, setShowBalance] = useState(true);
   const [error, setError] = useState('');
 
-  // Modal de depósito
   const [depositOpen, setDepositOpen] = useState(false);
   const [depositAmount, setDepositAmount] = useState('');
-  const [depositLoading, setDepositLoading] = useState(false);
-  const [depositError, setDepositError] = useState('');
+  const [depositBusy, setDepositBusy] = useState(false);
+  const [depositMessage, setDepositMessage] = useState('');
 
-  async function loadDashboard() {
-    setLoading(true);
+  async function loadData() {
     setError('');
     try {
-      const [meRes, statementRes] = await Promise.all([
-        api.get<AccountProfile>('/accounts/me'),
-        api.get<StatementItem[]>('/accounts/statement'),
+      const [meRes, stmtRes] = await Promise.all([
+        api.get<AccountMe>('/accounts/me'),
+        api.get<TransactionItem[]>('/accounts/statement'),
       ]);
-
       setAccount(meRes.data);
-      setStatement(Array.isArray(statementRes.data) ? statementRes.data : []);
+      const list = Array.isArray(stmtRes.data) ? stmtRes.data : [];
+      list.sort((a, b) => {
+        const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return tb - ta;
+      });
+      setStatement(list);
     } catch (err: any) {
-      if (err.response?.status !== 401) {
-        setError(
-          err.response?.data?.message ||
-            'Não foi possível carregar os dados da conta.'
-        );
+      if (err.response?.status === 401) {
+        router.replace('/login');
+      } else {
+        setError('Não foi possível sincronizar os dados da conta.');
       }
     } finally {
       setLoading(false);
@@ -95,317 +107,357 @@ export default function DashboardPage() {
       router.replace('/login');
       return;
     }
-    loadDashboard();
+    loadData();
   }, [router]);
 
   async function handleDeposit(e: React.FormEvent) {
     e.preventDefault();
-    if (!account?.id) return;
-
-    const numericAmount = Number(depositAmount.replace(',', '.'));
-    if (!numericAmount || numericAmount <= 0) {
-      setDepositError('Informe um valor maior que zero.');
+    const numeric = Number(depositAmount.replace(',', '.'));
+    if (!Number.isFinite(numeric) || numeric <= 0) {
+      setDepositMessage('Informe um valor válido maior que zero.');
       return;
     }
 
-    setDepositLoading(true);
-    setDepositError('');
+    setDepositBusy(true);
+    setDepositMessage('');
     try {
-      const idempotencyKey =
-        typeof crypto !== 'undefined' && 'randomUUID' in crypto
-          ? crypto.randomUUID()
-          : `dep-${Date.now()}`;
-
       await api.post('/transactions', {
-        accountId: account.id,
-        amount: numericAmount,
+        amount: numeric,
         type: 'CREDIT',
-        idempotencyKey,
+        idempotencyKey: crypto.randomUUID(),
       });
-
       setDepositAmount('');
       setDepositOpen(false);
-
-      // Aguarda o worker do RabbitMQ finalizar o crédito antes de atualizar
-      setTimeout(() => {
-        loadDashboard();
-      }, 600);
+      setTimeout(() => loadData(), 1000);
     } catch (err: any) {
-      setDepositError(
+      setDepositMessage(
         err.response?.data?.message ||
           (typeof err.response?.data === 'string' ? err.response.data : null) ||
-          'Erro ao processar depósito.'
+          'Erro ao enfileirar depósito.'
       );
     } finally {
-      setDepositLoading(false);
+      setDepositBusy(false);
     }
   }
 
-  function handleLogout() {
-    localStorage.removeItem('wallet_token');
-    router.replace('/login');
-  }
-
-  const displayName = account?.ownerName || 'Cliente';
-  const balance = Number(account?.balance ?? 0);
+  const recent = statement.slice(0, 6);
+  const rewards =
+    typeof account?.rewardsPoints === 'number'
+      ? account.rewardsPoints
+      : statement.length * 25;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-6 md:p-10">
-      <div className="max-w-5xl mx-auto space-y-8">
-        {/* Cabeçalho */}
-        <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-800 pb-6">
-          <div>
-            <p className="text-sm text-slate-400">Bem-vindo de volta,</p>
-            <div className="flex items-center gap-3 mt-0.5">
-              <h1 className="text-2xl font-bold text-white">
-                {loading ? 'Carregando...' : displayName}
-              </h1>
-              {account?.status && (
-                <span
-                  className={`text-xs px-2.5 py-0.5 rounded-full font-medium ${
-                    account.status === 'ACTIVE'
-                      ? 'bg-emerald-500/15 text-emerald-400'
-                      : 'bg-amber-500/15 text-amber-400'
-                  }`}
-                >
-                  {account.status}
-                </span>
-              )}
-            </div>
-            {account?.id && (
-              <p className="text-xs text-slate-500 mt-1 font-mono">
-                ID: {account.id}
+    <div className="max-w-6xl mx-auto px-4 sm:px-8 py-8 space-y-8">
+      {/* Cabeçalho Institucional Limpo */}
+      <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <SamsungLogo className="h-3 w-auto" />
+            <span className="text-[12px] font-semibold text-[var(--sw-text-secondary)]">
+              · 999 - Banco Samsung Brasil S.A.
+            </span>
+          </div>
+          <h1 className="text-[28px] sm:text-[34px] font-bold tracking-tight mt-1.5 leading-tight">
+            {loading
+              ? 'Carregando carteira...'
+              : `Olá, ${account?.ownerName?.split(' ')[0] || 'Titular'}`}
+          </h1>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setDepositMessage('');
+            setDepositOpen(true);
+          }}
+          className="samsung-btn-primary inline-flex items-center justify-center gap-2 px-5 py-3 text-[13px] font-semibold cursor-pointer self-start sm:self-auto"
+        >
+          <Plus size={16} />
+          Adicionar saldo
+        </button>
+      </header>
+
+      {error && (
+        <div className="p-4 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-[#C81E1E] text-[13px]">
+          {error}
+        </div>
+      )}
+
+      {/* Grid Principal: Saldo + Resumo do Usuário */}
+      <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* Card Saldo & Ações */}
+        <div className="samsung-card lg:col-span-2 p-7 flex flex-col justify-between gap-6">
+          <div className="flex items-start justify-between">
+            <div>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sw-text-muted)]">
+                Saldo em conta · Ag. 0001
+              </span>
+              <p className="text-[36px] sm:text-[44px] font-bold tracking-tight tabular-nums mt-1 leading-none">
+                {loading
+                  ? '—'
+                  : showBalance
+                  ? formatBRL(Number(account?.balance ?? 0))
+                  : 'R$ ••••••'}
               </p>
-            )}
-          </div>
-
-          <div className="flex items-center gap-3">
+            </div>
             <button
-              onClick={loadDashboard}
-              disabled={loading}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-sm text-slate-300 transition-colors cursor-pointer disabled:opacity-50"
+              type="button"
+              onClick={() => setShowBalance((v) => !v)}
+              aria-label={showBalance ? 'Ocultar saldo' : 'Mostrar saldo'}
+              className="p-2.5 rounded-full bg-[var(--sw-surface-muted)] hover:opacity-80 text-[var(--sw-text)] transition-opacity cursor-pointer"
             >
-              <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-              Atualizar
-            </button>
-            <button
-              onClick={handleLogout}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-rose-500/40 hover:text-rose-400 text-sm text-slate-300 transition-colors cursor-pointer"
-            >
-              <LogOut size={16} />
-              Sair
+              {showBalance ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
           </div>
-        </header>
 
-        {error && (
-          <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-sm">
-            {error}
-          </div>
-        )}
-
-        {/* Card de Saldo + Ações Rápidas */}
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="md:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between shadow-xl">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5 text-slate-400 text-sm font-medium">
-                <Wallet size={18} className="text-indigo-400" />
-                Saldo disponível
-              </div>
-              <button
-                onClick={() => setShowBalance((prev) => !prev)}
-                className="text-slate-400 hover:text-white transition-colors cursor-pointer"
-                aria-label="Alternar visibilidade do saldo"
-              >
-                {showBalance ? <Eye size={18} /> : <EyeOff size={18} />}
-              </button>
-            </div>
-
-            <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
-              {loading ? (
-                <div className="h-10 w-48 bg-slate-800 rounded-lg animate-pulse" />
-              ) : (
-                <p className="text-4xl font-bold tracking-tight text-white">
-                  {showBalance ? formatCurrency(balance) : 'R$ ••••••'}
-                </p>
-              )}
-
-              <button
-                onClick={() => {
-                  setDepositError('');
-                  setDepositOpen(true);
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-sm font-medium text-white transition-colors cursor-pointer"
-              >
-                <PlusCircle size={16} />
-                Depositar
-              </button>
-            </div>
-          </div>
-
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-center gap-3 shadow-xl">
+          {/* Atalhos Rápidos */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <Link
               href="/pix"
-              className="w-full flex items-center justify-between px-4 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-medium transition-colors"
+              className="flex flex-col items-start gap-2 p-3.5 rounded-2xl bg-[var(--sw-surface-muted)] hover:opacity-85 transition-opacity"
             >
-              <span className="flex items-center gap-2.5">
-                <Send size={18} />
-                Área Pix
+              <span className="w-9 h-9 rounded-full bg-[var(--sw-blue)] text-white flex items-center justify-center">
+                <Send size={16} />
               </span>
-              <ArrowUpRight size={18} />
+              <span className="text-[13px] font-bold">Pix &amp; Crédito</span>
             </Link>
 
             <Link
               href="/cards"
-              className="w-full flex items-center justify-between px-4 py-3.5 rounded-xl bg-slate-950 border border-slate-800 hover:border-slate-700 text-slate-200 font-medium transition-colors"
+              className="flex flex-col items-start gap-2 p-3.5 rounded-2xl bg-[var(--sw-surface-muted)] hover:opacity-85 transition-opacity"
             >
-              <span className="flex items-center gap-2.5">
-                <CreditCard size={18} className="text-indigo-400" />
-                Meus Cartões
+              <span className="w-9 h-9 rounded-full bg-[var(--sw-btn-bg)] text-[var(--sw-btn-text)] flex items-center justify-center">
+                <Wallet size={16} />
               </span>
-              <ArrowUpRight size={18} className="text-slate-500" />
+              <span className="text-[13px] font-bold">Carteira &amp; Cartões</span>
+            </Link>
+
+            <Link
+              href="/services"
+              className="flex flex-col items-start gap-2 p-3.5 rounded-2xl bg-[var(--sw-surface-muted)] hover:opacity-85 transition-opacity"
+            >
+              <span className="w-9 h-9 rounded-full bg-[var(--sw-btn-bg)] text-[var(--sw-btn-text)] flex items-center justify-center">
+                <Barcode size={16} />
+              </span>
+              <span className="text-[13px] font-bold">Pagar Boleto</span>
+            </Link>
+
+            <Link
+              href="/services?tab=loans"
+              className="flex flex-col items-start gap-2 p-3.5 rounded-2xl bg-[var(--sw-surface-muted)] hover:opacity-85 transition-opacity"
+            >
+              <span className="w-9 h-9 rounded-full bg-[var(--sw-btn-bg)] text-[var(--sw-btn-text)] flex items-center justify-center">
+                <HandCoins size={16} />
+              </span>
+              <span className="text-[13px] font-bold">Empréstimos</span>
             </Link>
           </div>
-        </section>
+        </div>
 
-        {/* Extrato Recente */}
-        <section className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-lg font-semibold text-white">
-              Extrato recente
-            </h2>
-            <span className="text-xs text-slate-400">
-              {statement.length}{' '}
-              {statement.length === 1 ? 'movimentação' : 'movimentações'}
-            </span>
+        {/* Card Resumo do Usuário + Samsung Rewards */}
+        <div className="samsung-card p-6 flex flex-col justify-between gap-5">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--sw-text-muted)]">
+                Dados do titular
+              </span>
+              <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[#EBF7F4] text-[#0D7A5F]">
+                {account?.status || 'ACTIVE'}
+              </span>
+            </div>
+
+            <div>
+              <p className="text-[16px] font-bold truncate">
+                {account?.ownerName || '—'}
+              </p>
+              <p className="text-[12px] text-[var(--sw-text-secondary)] mt-0.5">
+                999 - Banco Samsung Brasil S.A. · Ag. 0001
+              </p>
+              {account?.email && (
+                <p className="text-[11px] text-[var(--sw-text-muted)] truncate mt-0.5">
+                  {account.email}
+                </p>
+              )}
+            </div>
+
+            {/* Samsung Rewards resumo */}
+            <div className="rounded-2xl bg-[var(--sw-surface-muted)] p-3.5 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Award size={18} className="text-[var(--sw-blue)] shrink-0" />
+                <div>
+                  <p className="text-[11px] font-semibold text-[var(--sw-text-secondary)]">
+                    Samsung Rewards
+                  </p>
+                  <p className="text-[15px] font-bold tabular-nums">
+                    {rewards.toLocaleString('pt-BR')} pts
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/cards?tab=passes"
+                className="text-[11px] font-semibold text-[var(--sw-blue)] hover:underline"
+              >
+                Resgatar
+              </Link>
+            </div>
           </div>
 
-          {loading ? (
-            <div className="space-y-3">
-              {[1, 2, 3].map((item) => (
-                <div
-                  key={item}
-                  className="h-16 bg-slate-950/60 border border-slate-800/60 rounded-xl animate-pulse"
-                />
-              ))}
-            </div>
-          ) : statement.length === 0 ? (
-            <div className="text-center py-10 text-slate-500 text-sm">
-              Nenhuma transação encontrada para esta conta ainda.
-            </div>
-          ) : (
-            <ul className="divide-y divide-slate-800">
-              {statement.map((tx, idx) => {
-                const rawAmount = Number(tx.amount ?? 0);
-                const txType = (tx.type ?? '').toUpperCase();
-                const isCredit = txType === 'CREDIT' || txType === 'DEPOSIT';
+          <Link
+            href="/profile"
+            className="w-full inline-flex items-center justify-between px-4 py-2.5 rounded-full border border-[var(--sw-border)] hover:bg-[var(--sw-surface-muted)] text-[12px] font-semibold transition-colors"
+          >
+            <span className="inline-flex items-center gap-2">
+              <UserCog size={15} className="text-[var(--sw-blue)]" />
+              Gerenciar perfil e conta
+            </span>
+            <ChevronRight size={15} />
+          </Link>
+        </div>
+      </section>
 
-                return (
-                  <li
-                    key={tx.id ?? idx}
-                    className="py-4 flex items-center justify-between gap-4"
-                  >
-                    <div className="flex items-center gap-3.5">
-                      <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                          isCredit
-                            ? 'bg-emerald-500/10 text-emerald-400'
-                            : 'bg-rose-500/10 text-rose-400'
-                        }`}
-                      >
-                        {isCredit ? (
-                          <ArrowDownLeft size={18} />
-                        ) : (
-                          <ArrowUpRight size={18} />
-                        )}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-medium text-white">
-                            {isCredit ? 'Crédito / Depósito' : 'Débito / Transferência'}
-                          </p>
-                          {tx.status && (
-                            <span
-                              className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
-                                tx.status === 'COMPLETED'
-                                  ? 'bg-emerald-500/10 text-emerald-400'
-                                  : tx.status === 'FAILED'
-                                  ? 'bg-rose-500/10 text-rose-400'
-                                  : 'bg-amber-500/10 text-amber-400'
-                              }`}
-                            >
-                              {tx.status}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-slate-400">
-                          {formatDate(tx.createdAt)}
-                        </p>
-                      </div>
-                    </div>
+      {/* Movimentações Recentes */}
+      <section className="samsung-card overflow-hidden">
+        <div className="px-6 py-5 border-b border-[var(--sw-border)] flex items-center justify-between">
+          <div>
+            <h2 className="text-[16px] font-bold">Movimentações recentes</h2>
+            <p className="text-[12px] text-[var(--sw-text-muted)] mt-0.5">
+              Clique em qualquer lançamento para abrir o comprovante oficial.
+            </p>
+          </div>
+          <Link
+            href="/extract"
+            className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--sw-blue)] hover:underline"
+          >
+            <History size={14} />
+            Ver extrato completo
+          </Link>
+        </div>
 
+        {loading ? (
+          <div className="p-6 space-y-3">
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="h-14 rounded-2xl bg-[var(--sw-surface-muted)] animate-pulse"
+              />
+            ))}
+          </div>
+        ) : recent.length === 0 ? (
+          <div className="p-12 text-center text-[13px] text-[var(--sw-text-muted)]">
+            Nenhuma movimentação registrada ainda.
+          </div>
+        ) : (
+          <ul className="divide-y divide-[var(--sw-border)]">
+            {recent.map((tx, idx) => {
+              const isCredit =
+                (tx.type ?? '').toUpperCase() === 'CREDIT' ||
+                (tx.type ?? '').toUpperCase() === 'DEPOSIT';
+              const amount = Math.abs(Number(tx.amount ?? 0));
+              const row = (
+                <div className="px-6 py-4 flex items-center justify-between gap-4 hover:bg-[var(--sw-surface-muted)]/60 transition-colors">
+                  <div className="flex items-center gap-3.5 min-w-0">
                     <span
-                      className={`text-sm font-semibold ${
-                        isCredit ? 'text-emerald-400' : 'text-rose-400'
+                      className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                        isCredit
+                          ? 'bg-[#EBF7F4] text-[#0D7A5F]'
+                          : 'bg-[var(--sw-surface-muted)] text-[var(--sw-text)]'
                       }`}
                     >
-                      {isCredit ? '+' : '-'}{' '}
-                      {formatCurrency(Math.abs(rawAmount))}
+                      {isCredit ? (
+                        <ArrowDownLeft size={18} />
+                      ) : (
+                        <ArrowUpRight size={18} />
+                      )}
                     </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-      </div>
+                    <div className="min-w-0">
+                      <p className="text-[14px] font-semibold truncate">
+                        {tx.counterpartyName
+                          ? `${isCredit ? 'De' : 'Para'} ${tx.counterpartyName}`
+                          : isCredit
+                          ? 'Crédito / Depósito'
+                          : 'Débito / Pagamento'}
+                      </p>
+                      <p className="text-[11px] text-[var(--sw-text-muted)] truncate tabular-nums">
+                        {formatDate(tx.createdAt)}
+                        {tx.endToEndId ? ` · ${tx.endToEndId}` : ''}
+                      </p>
+                    </div>
+                  </div>
 
-      {/* Modal de Depósito */}
+                  <div className="text-right shrink-0">
+                    <p
+                      className={`text-[14px] font-bold tabular-nums ${
+                        isCredit ? 'text-[#0D7A5F]' : ''
+                      }`}
+                    >
+                      {isCredit ? '+' : '-'} {formatBRL(amount)}
+                    </p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--sw-text-muted)]">
+                      {tx.status || 'COMPLETED'}
+                    </p>
+                  </div>
+                </div>
+              );
+
+              return (
+                <li key={tx.id ?? idx}>
+                  {tx.id ? <Link href={`/extract/${tx.id}`}>{row}</Link> : row}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {/* Modal Depósito */}
       {depositOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold text-white">
-                Depositar na conta
-              </h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]">
+          <div className="samsung-card w-full max-w-md p-7 shadow-2xl">
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h2 className="text-[18px] font-bold">Adicionar saldo</h2>
+                <p className="text-[12px] text-[var(--sw-text-muted)]">
+                  Crédito assíncrono via fila RabbitMQ.
+                </p>
+              </div>
               <button
+                type="button"
                 onClick={() => setDepositOpen(false)}
-                className="text-slate-400 hover:text-white cursor-pointer"
+                className="p-2 rounded-full hover:bg-[var(--sw-surface-muted)] cursor-pointer"
               >
-                <X size={20} />
+                <X size={18} />
               </button>
             </div>
 
-            {depositError && (
-              <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-sm">
-                {depositError}
+            {depositMessage && (
+              <div className="mb-4 p-3 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-[#C81E1E] text-[12px]">
+                {depositMessage}
               </div>
             )}
 
             <form onSubmit={handleDeposit} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-slate-300 mb-1.5">
-                  Valor do depósito (R$)
+                <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1.5 ml-1">
+                  Valor (R$)
                 </label>
                 <input
                   type="number"
                   step="0.01"
                   min="0.01"
                   required
-                  autoFocus
                   value={depositAmount}
                   onChange={(e) => setDepositAmount(e.target.value)}
-                  placeholder="1000.00"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                  placeholder="250.00"
+                  className="w-full bg-[var(--sw-surface-muted)] border border-[var(--sw-border)] rounded-2xl px-4 py-3 text-[15px] font-semibold tabular-nums focus:outline-none focus:border-[var(--sw-blue)]"
                 />
               </div>
 
               <button
                 type="submit"
-                disabled={depositLoading}
-                className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-medium py-3 px-4 rounded-xl transition-colors cursor-pointer"
+                disabled={depositBusy}
+                className="w-full samsung-btn-primary py-3.5 text-[14px] font-semibold disabled:opacity-50 cursor-pointer"
               >
-                {depositLoading ? 'Processando...' : 'Confirmar Depósito'}
+                {depositBusy ? 'Enfileirando...' : 'Confirmar depósito'}
               </button>
             </form>
           </div>

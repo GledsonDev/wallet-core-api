@@ -1,10 +1,10 @@
 package com.wallet.application;
 
-import com.wallet.domain.Card;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import java.math.BigDecimal;
 import java.util.UUID;
 
 @QuarkusTest
@@ -16,12 +16,20 @@ public class AuthAndCardTest {
     @Test
     public void testCardEmissionThrowsExceptionForInvalidAccount() {
         UUID randomAccountId = UUID.randomUUID();
-        
+
         IllegalArgumentException exception = Assertions.assertThrows(
-            IllegalArgumentException.class, 
-            () -> cardService.issueCard(randomAccountId, Card.CardType.PHYSICAL)
+            IllegalArgumentException.class,
+            () -> cardService.issuePhysicalCard(
+                randomAccountId,
+                "PLATINUM",
+                null,
+                "CREDIT",
+                10,
+                new BigDecimal("5000.00"),
+                "POINTS"
+            )
         );
-        
-        Assertions.assertEquals("Conta de utilizador inválida ou inativa.", exception.getMessage());
+
+        Assertions.assertEquals("Conta inválida ou inativa.", exception.getMessage());
     }
 }

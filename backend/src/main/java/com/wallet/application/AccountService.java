@@ -2,8 +2,12 @@ package com.wallet.application;
 
 import com.wallet.domain.Account;
 import com.wallet.domain.AuditLog;
+import com.wallet.domain.Card;
+import com.wallet.domain.PixCharge;
 import com.wallet.domain.PixKey;
 import com.wallet.domain.Transaction;
+import com.wallet.infrastructure.config.InstitutionConfig;
+import com.wallet.infrastructure.pix.PixProtocolUtils;
 import com.wallet.infrastructure.security.CryptoUtils;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -12,7 +16,9 @@ import jakarta.transaction.Transactional;
 import org.mindrot.jbcrypt.BCrypt;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @ApplicationScoped
@@ -20,6 +26,12 @@ public class AccountService {
 
     @Inject
     CryptoUtils cryptoUtils;
+
+    @Inject
+    InstitutionConfig institutionConfig;
+
+    @Inject
+    PixProtocolUtils pixUtils;
 
     @Transactional
     public Account registerAccount(String ownerName, String documentCpf, String rawPassword) {
@@ -84,7 +96,7 @@ public class AccountService {
             if (keyValue == null || keyValue.isBlank()) {
                 throw new IllegalArgumentException("Informe o valor da chave Pix.");
             }
-            rawKey = keyValue.trim().toLowerCase();
+            rawKey = keyValue.trim().toLowerCase(Locale.ROOT);
         }
 
         String encryptedKey = cryptoUtils.encrypt(rawKey);
@@ -96,9 +108,10 @@ public class AccountService {
         pixKey.accountId = accountId;
         pixKey.keyValue = encryptedKey;
         pixKey.keyType = type;
+        pixKey.createdAt = Instant.now();
         pixKey.persist();
 
-        new AuditLog(accountId, "PIX_KEY_REGISTERED", "Tipo: " + type).persist();
+        new AuditLog(accountId, "PIX_KEY_REGISTERED", "Tipo: " + pixUtils.toDictKeyType(type)).persist();
 
         return new PixKeyResponseDTO(pixKey.id, pixKey.accountId, rawKey, pixKey.keyType.name());
     }
@@ -115,8 +128,47 @@ public class AccountService {
             .toList();
     }
 
+    public PixKey findPixKeyByRawValue(String rawKey) {
+        if (rawKey == null || rawKey.isBlank()) {
+            return null;
+        }
+        String normalized = pixUtils.normalizeKeyForLookup(rawKey);
+        PixKey found = PixKey.find("keyValue", cryptoUtils.encrypt(normalized)).firstResult();
+        if (found != null) {
+            return found;
+        }
+        // Fallback para CPF sem máscara ou telefone colado com espaços/hífens
+        String digits = rawKey.replaceAll("\\D", "");
+        if (digits.length() == 11) {
+            found = PixKey.find("keyValue", cryptoUtils.encrypt(digits)).firstResult();
+            if (found != null) return found;
+        }
+        if (digits.length() >= 10 && digits.length() <= 13) {
+            String phone = rawKey.trim().startsWith("+") ? "+" + digits : "+55" + digits;
+            found = PixKey.find("keyValue", cryptoUtils.encrypt(phone)).firstResult();
+        }
+        return found;
+    }
+
     @Transactional
-    public Transaction executePixTransfer(UUID sourceAccountId, String destinationKey, BigDecimal amount, String idempotencyKey) {
+    public Transaction executePixTransfer(
+        UUID sourceAccountId,
+        String destinationKey,
+        BigDecimal amount,
+        String idempotencyKey
+    ) {
+        return executePixTransfer(sourceAccountId, destinationKey, amount, idempotencyKey, null, null);
+    }
+
+    @Transactional
+    public Transaction executePixTransfer(
+        UUID sourceAccountId,
+        String destinationKey,
+        BigDecimal amount,
+        String idempotencyKey,
+        String infoPagador,
+        String txid
+    ) {
         if (destinationKey == null || destinationKey.isBlank()) {
             throw new IllegalArgumentException("Informe a chave Pix de destino.");
         }
@@ -140,18 +192,9 @@ public class AccountService {
             throw new IllegalArgumentException("Saldo insuficiente para realizar a transferência.");
         }
 
-        String normalizedKey = destinationKey.trim();
-        if (normalizedKey.contains("@")) {
-            normalizedKey = normalizedKey.toLowerCase();
-        } else if (normalizedKey.matches("\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}")) {
-            normalizedKey = normalizedKey.replaceAll("\\D", "");
-        }
-
-        String encryptedPixKey = cryptoUtils.encrypt(normalizedKey);
-        PixKey pixKey = PixKey.find("keyValue", encryptedPixKey).firstResult();
-
+        PixKey pixKey = findPixKeyByRawValue(destinationKey);
         if (pixKey == null) {
-            throw new IllegalArgumentException("Chave Pix de destino não encontrada.");
+            throw new IllegalArgumentException("Chave Pix de destino não encontrada no DICT.");
         }
 
         if (pixKey.accountId.equals(sourceAccountId)) {
@@ -163,14 +206,34 @@ public class AccountService {
             throw new IllegalArgumentException("Conta de destino inativa ou bloqueada.");
         }
 
+        String endToEndId = pixUtils.generateEndToEndId();
+        String finalTxid = (txid != null && !txid.isBlank() && !"***".equals(txid.trim()))
+            ? txid.trim().substring(0, Math.min(txid.trim().length(), 35))
+            : null;
+        String cleanInfo = (infoPagador != null && !infoPagador.isBlank())
+            ? infoPagador.trim().substring(0, Math.min(infoPagador.trim().length(), 140))
+            : null;
+
+        String sourceCpfMasked = pixUtils.maskCpf(cryptoUtils.decrypt(sourceAccount.documentCpf));
+        String destCpfMasked = pixUtils.maskCpf(cryptoUtils.decrypt(destinationAccount.documentCpf));
+        String dictKeyType = pixUtils.toDictKeyType(pixKey.keyType);
+
         sourceAccount.balance = sourceAccount.balance.subtract(amount);
         destinationAccount.balance = destinationAccount.balance.add(amount);
-
         sourceAccount.persist();
         destinationAccount.persist();
 
         Transaction debitTransaction = new Transaction(sourceAccountId, amount, "DEBIT", idempotencyKey);
         debitTransaction.status = "COMPLETED";
+        debitTransaction.endToEndId = endToEndId;
+        debitTransaction.txid = finalTxid;
+        debitTransaction.infoPagador = cleanInfo;
+        debitTransaction.pixKeyType = dictKeyType;
+        debitTransaction.counterpartyName = destinationAccount.ownerName;
+        debitTransaction.counterpartyDocumentMasked = destCpfMasked;
+        debitTransaction.counterpartyIspb = institutionConfig.ispb;
+        debitTransaction.counterpartyBranch = institutionConfig.defaultBranch;
+        debitTransaction.counterpartyAccount = pixUtils.formatAccountNumber(destinationAccount.id);
         debitTransaction.persist();
 
         Transaction creditTransaction = new Transaction(
@@ -180,21 +243,154 @@ public class AccountService {
             idempotencyKey != null ? idempotencyKey + "-CREDIT" : null
         );
         creditTransaction.status = "COMPLETED";
+        creditTransaction.endToEndId = endToEndId;
+        creditTransaction.txid = finalTxid;
+        creditTransaction.infoPagador = cleanInfo;
+        creditTransaction.pixKeyType = dictKeyType;
+        creditTransaction.counterpartyName = sourceAccount.ownerName;
+        creditTransaction.counterpartyDocumentMasked = sourceCpfMasked;
+        creditTransaction.counterpartyIspb = institutionConfig.ispb;
+        creditTransaction.counterpartyBranch = institutionConfig.defaultBranch;
+        creditTransaction.counterpartyAccount = pixUtils.formatAccountNumber(sourceAccount.id);
         creditTransaction.persist();
+
+        if (finalTxid != null) {
+            PixCharge charge = PixCharge.find("txid = ?1 and accountId = ?2", finalTxid, destinationAccount.id).firstResult();
+            if (charge != null && charge.status == PixCharge.ChargeStatus.ATIVA) {
+                charge.status = PixCharge.ChargeStatus.CONCLUIDA;
+                charge.endToEndId = endToEndId;
+                charge.persist();
+            }
+        }
 
         new AuditLog(
             sourceAccountId,
             "PIX_TRANSFER_SENT",
-            "Valor: R$ " + amount + " | Chave: " + pixKey.keyType
+            "E2E: " + endToEndId + " | Valor: R$ " + amount + " | Chave: " + dictKeyType
         ).persist();
 
         new AuditLog(
             destinationAccount.id,
             "PIX_TRANSFER_RECEIVED",
-            "Valor: R$ " + amount
+            "E2E: " + endToEndId + " | Valor: R$ " + amount
         ).persist();
 
+        sourceAccount.rewardsPoints = (sourceAccount.rewardsPoints == null ? 0 : sourceAccount.rewardsPoints) + 25;
+        sourceAccount.persist();
+
         return debitTransaction;
+    }
+
+    @Transactional
+    public Account updateProfile(
+        UUID accountId,
+        String ownerName,
+        String email,
+        String phone,
+        String currentPassword,
+        String newPassword
+    ) {
+        Account account = Account.findById(accountId);
+        if (account == null || account.status != Account.AccountStatus.ACTIVE) {
+            throw new IllegalArgumentException("Conta inválida ou inativa.");
+        }
+
+        if (ownerName != null && !ownerName.isBlank()
+            && !ownerName.trim().equalsIgnoreCase(account.ownerName)) {
+            throw new IllegalArgumentException(
+                "A alteração do nome completo do titular não é permitida por segurança."
+            );
+        }
+        if (email != null) {
+            String trimmedEmail = email.trim().toLowerCase(Locale.ROOT);
+            if (!trimmedEmail.isEmpty() && !trimmedEmail.contains("@")) {
+                throw new IllegalArgumentException("E-mail inválido.");
+            }
+            account.email = trimmedEmail.isEmpty() ? null : trimmedEmail;
+        }
+        if (phone != null) {
+            String trimmedPhone = phone.trim();
+            account.phone = trimmedPhone.isEmpty() ? null : trimmedPhone;
+        }
+
+        boolean passwordChanged = false;
+        if (newPassword != null && !newPassword.isBlank()) {
+            if (currentPassword == null || !BCrypt.checkpw(currentPassword, account.passwordHash)) {
+                throw new IllegalArgumentException("Senha atual incorreta.");
+            }
+            if (newPassword.length() < 6) {
+                throw new IllegalArgumentException("A nova senha deve ter pelo menos 6 caracteres.");
+            }
+            account.passwordHash = BCrypt.hashpw(newPassword, BCrypt.gensalt());
+            passwordChanged = true;
+        }
+
+        account.persist();
+        new AuditLog(
+            accountId,
+            passwordChanged ? "ACCOUNT_PASSWORD_CHANGED" : "ACCOUNT_PROFILE_UPDATED",
+            passwordChanged ? "Dados cadastrais e senha atualizados." : "Dados cadastrais atualizados."
+        ).persist();
+
+        return account;
+    }
+
+    @Transactional
+    public void closeAccount(UUID accountId, String rawPassword, String reason) {
+        Account account = Account.findById(accountId);
+        if (account == null || account.status != Account.AccountStatus.ACTIVE) {
+            throw new IllegalArgumentException("Conta já encerrada ou inativa.");
+        }
+
+        if (rawPassword == null || rawPassword.isBlank()
+            || !BCrypt.checkpw(rawPassword, account.passwordHash)) {
+            throw new IllegalArgumentException("Senha de confirmação incorreta.");
+        }
+
+        if (account.balance != null && account.balance.compareTo(BigDecimal.ZERO) > 0) {
+            throw new IllegalArgumentException(
+                "Zere o saldo (R$ " + account.balance + ") via Pix antes de encerrar a conta."
+            );
+        }
+
+        List<Card> cards = Card.list("accountId", accountId);
+        int cancelledCount = 0;
+        for (Card card : cards) {
+            if (card.status != Card.CardStatus.CANCELLED) {
+                card.status = Card.CardStatus.CANCELLED;
+                card.persist();
+                cancelledCount++;
+            }
+        }
+
+        List<PixKey> pixKeys = PixKey.list("accountId", accountId);
+        for (PixKey k : pixKeys) {
+            k.delete();
+        }
+
+        account.status = Account.AccountStatus.CLOSED;
+        account.closedAt = Instant.now();
+        account.closeReason = (reason != null && !reason.isBlank())
+            ? reason.trim().substring(0, Math.min(reason.trim().length(), 240))
+            : "Solicitado pelo titular";
+        account.persist();
+
+        new AuditLog(
+            accountId,
+            "ACCOUNT_CLOSED",
+            "Cartões cancelados: " + cancelledCount + " | Chaves Pix removidas: " + pixKeys.size()
+        ).persist();
+    }
+
+    @Transactional
+    public void deletePixKey(UUID accountId, UUID keyId) {
+        PixKey pixKey = PixKey.findById(keyId);
+        if (pixKey == null || !pixKey.accountId.equals(accountId)) {
+            throw new IllegalArgumentException("Chave Pix não encontrada para esta conta.");
+        }
+        String dictType = pixUtils.toDictKeyType(pixKey.keyType);
+        pixKey.delete();
+        new AuditLog(accountId, "PIX_KEY_DELETED", "Tipo: " + dictType).persist();
     }
 
     public List<Transaction> getStatement(UUID accountId) {

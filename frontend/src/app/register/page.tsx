@@ -3,11 +3,14 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, CheckCircle2, UserPlus } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Moon, Sun, UserPlus } from 'lucide-react';
 import { api } from '@/lib/api';
+import { SamsungLogo } from '@/components/SamsungLogo';
+import { useTheme } from '@/components/ThemeProvider';
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { theme, toggleTheme } = useTheme();
   const [ownerName, setOwnerName] = useState('');
   const [documentCpf, setDocumentCpf] = useState('');
   const [rawPassword, setRawPassword] = useState('');
@@ -23,7 +26,7 @@ export default function RegisterPage() {
 
     const cleanCpf = documentCpf.replace(/\D/g, '');
     if (cleanCpf.length !== 11) {
-      setError('Informe um CPF válido com 11 dígitos.');
+      setError('Informe um CPF com 11 dígitos.');
       return;
     }
     if (rawPassword.length < 6) {
@@ -43,13 +46,13 @@ export default function RegisterPage() {
         rawPassword,
       });
 
-      setSuccess('Conta criada com sucesso! Redirecionando para o login...');
+      setSuccess('Conta aberta com sucesso! Redirecionando para o login...');
       setTimeout(() => router.push('/login'), 1200);
     } catch (err: any) {
       setError(
         err.response?.data?.message ||
           (typeof err.response?.data === 'string' ? err.response.data : null) ||
-          'Não foi possível criar a conta. Verifique os dados informados.'
+          'Não foi possível abrir a conta. Verifique os dados informados.'
       );
     } finally {
       setLoading(false);
@@ -57,37 +60,48 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl">
-        <div className="mb-8 text-center">
-          <span className="text-2xl font-bold tracking-tight text-indigo-400">
-            WalletCore
-          </span>
-          <h1 className="text-xl font-semibold text-white mt-3">
+    <div className="w-full max-w-[460px]">
+      <div className="samsung-card p-8 sm:p-10 relative">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label="Alternar tema"
+          className="absolute right-5 top-5 p-2 rounded-full bg-[var(--sw-surface-muted)] hover:bg-[var(--sw-surface-hover)] text-[var(--sw-text)] transition-colors cursor-pointer"
+        >
+          {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+        </button>
+
+        <div className="flex flex-col items-center text-center mb-7">
+          <SamsungLogo className="h-[15px] w-auto" />
+          <h1 className="text-[24px] font-bold tracking-tight text-[var(--sw-text)] mt-2.5">
             Abrir nova conta
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Crie sua conta digital para operar Pix, cartões e livro-razão.
+          <p className="text-[13px] text-[var(--sw-text-secondary)] mt-1">
+            Emitida por{' '}
+            <strong className="font-semibold text-[var(--sw-text)]">
+              999 - Banco Samsung Brasil S.A.
+            </strong>{' '}
+            (Sandbox).
           </p>
         </div>
 
         {success && (
-          <div className="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-sm flex items-center gap-2">
+          <div className="mb-5 p-3.5 rounded-2xl sw-alert-success text-[13px] flex items-center gap-2">
             <CheckCircle2 size={16} className="shrink-0" />
-            {success}
+            <span>{success}</span>
           </div>
         )}
 
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-sm flex items-center gap-2">
+          <div className="mb-5 p-3.5 rounded-2xl sw-alert-danger text-[13px] flex items-center gap-2">
             <AlertCircle size={16} className="shrink-0" />
-            {error}
+            <span>{error}</span>
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1.5">
+            <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1.5 ml-1">
               Nome completo
             </label>
             <input
@@ -96,13 +110,13 @@ export default function RegisterPage() {
               value={ownerName}
               onChange={(e) => setOwnerName(e.target.value)}
               placeholder="Ex.: Maria Silva"
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+              className="w-full sw-input rounded-2xl px-4 py-3 text-[14px]"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1.5">
-              CPF (apenas números)
+            <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1.5 ml-1">
+              CPF fictício (apenas números)
             </label>
             <input
               type="text"
@@ -111,12 +125,12 @@ export default function RegisterPage() {
               value={documentCpf}
               onChange={(e) => setDocumentCpf(e.target.value)}
               placeholder="00000000000"
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+              className="w-full sw-input rounded-2xl px-4 py-3 text-[14px] tabular-nums"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1.5">
+            <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1.5 ml-1">
               Senha
             </label>
             <input
@@ -125,12 +139,12 @@ export default function RegisterPage() {
               value={rawPassword}
               onChange={(e) => setRawPassword(e.target.value)}
               placeholder="Mínimo de 6 caracteres"
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+              className="w-full sw-input rounded-2xl px-4 py-3 text-[14px]"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1.5">
+            <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1.5 ml-1">
               Confirmar senha
             </label>
             <input
@@ -139,25 +153,25 @@ export default function RegisterPage() {
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Repita a senha"
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+              className="w-full sw-input rounded-2xl px-4 py-3 text-[14px]"
             />
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-medium py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
+            className="w-full samsung-btn-primary disabled:opacity-50 font-semibold text-[14px] py-3.5 px-6 flex items-center justify-center gap-2 cursor-pointer mt-2"
           >
-            <UserPlus size={18} />
-            {loading ? 'Criando conta...' : 'Criar conta'}
+            <UserPlus size={17} />
+            {loading ? 'Abrindo conta...' : 'Abrir conta'}
           </button>
         </form>
 
-        <p className="text-center text-sm text-slate-400 mt-6">
+        <p className="text-center text-[13px] text-[var(--sw-text-secondary)] mt-6">
           Já tem conta?{' '}
           <Link
             href="/login"
-            className="text-indigo-400 hover:text-indigo-300 font-medium"
+            className="text-[var(--sw-blue)] hover:underline font-semibold"
           >
             Fazer login
           </Link>

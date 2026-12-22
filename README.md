@@ -1,97 +1,97 @@
-# WalletCore — Core Banking & Internet Banking Full-Stack
+# Samsung Wallet · Core Banking (Sandbox)
 
-Plataforma de **Core Banking** e **Internet Banking** construída com foco em segurança bancária, consistência transacional, processamento assíncrono orientado a eventos e trilha de auditoria completa.
+Carteira digital e plataforma de Core Banking educacional inspirada no **Samsung Wallet** e na identidade visual da **Samsung (One UI / Samsung.com)**, construída com rigor nas regras financeiras brasileiras (**BACEN / CMN / FEBRABAN / LGPD**).
 
-## Arquitetura
+> **Aviso:** Este projeto é um simulador educacional (*Sandbox*). Não processa valores reais nem armazena dados pessoais reais. Utilize apenas informações fictícias.
 
-```text
-┌────────────────────────┐        JWT / REST        ┌─────────────────────────────────┐
-│   Frontend (Next.js)   │ ───────────────────────▶ │     Backend (Java / Quarkus)    │
-│  Tailwind CSS • Axios  │ ◀─────────────────────── │  RESTEasy • Panache • Bucket4j  │
-└────────────────────────┘                          └──────┬──────────┬──────────┬────┘
-                                                           │          │          │
-                                               JPA/SQL     │   Cache  │  AMQP    │
-                                                           ▼          ▼          ▼
-                                                     ┌──────────┐ ┌───────┐ ┌──────────┐
-                                                     │PostgreSQL│ │ Redis │ │ RabbitMQ │
-                                                     │ Ledger / │ │Idemp. │ │ Worker   │
-                                                     │ AuditLog │ │ Cache │ │ Async TX │
-                                                     └──────────┘ └───────┘ └──────────┘
-```
+---
 
 ## Stack Tecnológica
 
-* **Backend:** Java 21, Quarkus, Hibernate ORM with Panache, SmallRye JWT, OpenAPI/Swagger, Bucket4j, jBCrypt.
-* **Dados & Mensageria:** PostgreSQL 15, Redis 7 (idempotência em milissegundos), RabbitMQ 3 (processamento assíncrono de transações).
-* **Frontend:** Next.js (App Router), TypeScript, Tailwind CSS, Axios, Lucide Icons.
-* **Infraestrutura & Testes:** Docker Compose, JUnit 5, RestAssured.
+| Camada | Tecnologias |
+| :--- | :--- |
+| **Backend** | Java 21 · Quarkus 3.x · Hibernate ORM Panache · SmallRye JWT · RabbitMQ · Redis · Bucket4j · OpenAPI / Swagger UI |
+| **Banco de Dados** | PostgreSQL 14+ |
+| **Frontend** | Next.js (App Router) · TypeScript · Tailwind CSS · Lucide Icons · `qrcode.react` |
+| **Segurança** | AES-256 · BCrypt · HMAC-SHA256 · SToken (TOTP 6 dígitos / 30s) · Mascaramento LGPD · Ofuscação de Logs |
 
-## Recursos & Controles de Segurança
+---
 
-* **Autenticação & RBAC:** JWT Bearer Token com validação de titularidade por `accountId` extraído do token em todas as rotas sensíveis (`@RolesAllowed("USER")`).
-* **Criptografia em Repouso (AES-256):** CPF, chaves Pix e CVV de cartões cifrados via `CryptoUtils` antes da persistência no PostgreSQL; senhas armazenadas com hash BCrypt.
-* **Isolamento de Dados (OWASP API3):** Uso de DTOs específicos (`AccountMeResponse`, `CardResponseDTO`, `PixKeyResponseDTO`) evitando exposição de entidades JPA e campos sensíveis.
-* **Ofuscação de Logs:** `LogObfuscationFilter` mascara automaticamente campos sensíveis (`rawPassword`, `documentCpf`) nos logs da aplicação.
-* **Rate Limiting:** Filtro com Bucket4j limitando requisições por IP (HTTP `429 Too Many Requests`), com bypass para preflight CORS (`OPTIONS`).
-* **Idempotência & Assincronismo:** Depósitos e lançamentos passam por deduplicação no Redis (`409 Conflict` em chaves repetidas) e são processados de forma assíncrona via RabbitMQ (`TransactionProducer` → `TransactionWorker`).
-* **Módulo Pix Completo:** Cadastro e listagem de chaves (`CPF` validado no titular, `EMAIL`, `PHONE` e `RANDOM` gerado via UUID) e transferências atômicas entre contas com bloqueio de autotransferência.
-* **Gestão de Cartões:** Emissão de cartões físicos e virtuais, bloqueio/desbloqueio imediato e revelação controlada de CVV (auto-ocultação em 30s no frontend).
-* **Livro-Razão & Trilha de Auditoria:** Extrato completo com filtros e exportação em CSV, além de painel `/security` exibindo eventos de `AuditLog` em tempo real (`LOGIN`, `PIX_KEY_REGISTERED`, `PIX_TRANSFER_SENT`, `PIX_TRANSFER_RECEIVED`, `CARD_ISSUED`, `CARD_BLOCKED`, `CARD_UNBLOCKED`, `CARD_CVV_REVEALED`).
+## Funcionalidades Implementadas
 
-## Principais Endpoints
+### 1. Identidade Visual & Experiência Samsung
+- **Logo oficial vetorial da Samsung** (SVG adaptativo ao modo claro, noturno e impressão PDF A4).
+- **Top Navbar** horizontal estilo Samsung.com com navegação responsiva.
+- **Modo Claro / Modo Noturno (One UI Dark)** com persistência em `localStorage` e sem flash no carregamento.
+- **Tela inicial limpa** identificando a instituição como `999 - Banco Samsung Brasil S.A.` com resumo do titular e atalhos rápidos.
 
-| Módulo | Método | Rota | Descrição |
-| :--- | :---: | :--- | :--- |
-| **Auth** | `POST` | `/api/v1/auth/login` | Autenticação por CPF e senha (retorna JWT) |
-| **Accounts** | `POST` | `/api/v1/accounts/register` | Abertura de conta (público) |
-| **Accounts** | `GET` | `/api/v1/accounts/me` | Perfil e saldo da conta autenticada |
-| **Accounts** | `GET` | `/api/v1/accounts/statement` | Extrato / Livro-Razão da conta |
-| **Transactions** | `POST` | `/api/v1/transactions` | Cria depósito/lançamento assíncrono (RabbitMQ + Redis) |
-| **Transactions** | `GET` | `/api/v1/transactions` | Lista transações da conta autenticada |
-| **Pix** | `GET / POST` | `/api/v1/pix/keys` | Lista e registra chaves Pix (`CPF`, `EMAIL`, `PHONE`, `RANDOM`) |
-| **Pix** | `POST` | `/api/v1/pix` | Transferência Pix atômica por qualquer chave cadastrada |
-| **Cards** | `GET / POST` | `/api/v1/cards` | Lista e emite cartões físicos ou virtuais |
-| **Cards** | `PATCH` | `/api/v1/cards/{cardId}/block` | Bloqueia cartão do titular |
-| **Cards** | `PATCH` | `/api/v1/cards/{cardId}/unblock` | Desbloqueia cartão do titular |
-| **Cards** | `GET` | `/api/v1/cards/{cardId}/reveal-cvv` | Descriptografa e retorna o CVV (auditado) |
-| **Security** | `GET` | `/api/v1/security/audit-logs` | Trilha de auditoria paginada da conta |
+### 2. Core Banking, Pix & Comprovantes (Padrão BACEN)
+- **Depósitos assíncronos** via fila **RabbitMQ** com **idempotência** no Redis (`idempotencyKey`).
+- **Pix completo:** consulta de diretório **DICT** (`GetEntryResponse`), geração de **`EndToEndId`** (32 caracteres), **BR Code EMV estático e dinâmico** com checksum **CRC16-CCITT**, parser/validador **TLV** e **Webhook Pix** protegido por assinatura **HMAC-SHA256**.
+- **Gestão de chaves Pix:** cadastro (`CPF`, `EMAIL`, `PHONE`, `EVP / RANDOM`) e **descadastro** (`DELETE /api/v1/pix/keys/{keyId}`).
+- **Extrato e Comprovante Oficial (`/extract/[id]`):** página formatada para impressão/PDF A4 (sempre clara) com logo Samsung, dados mascarados LGPD, código de autenticação HMAC-SHA256 e QR Code de verificação.
+
+### 3. Cartões, Faturas & Regras Financeiras Brasileiras (até a Fase 5A)
+- **Modelo Físico-Mestre + Virtuais Vinculados:**
+  - A emissão principal gera **exclusivamente cartão físico** (`Visa Classic`, `Gold`, `Platinum`, `Signature`, `Infinite` e `Infinite Private`).
+  - Cartões **virtuais** são criados **dentro do físico** (máximo de **10** ativos por físico), nas modalidades **Temporário 24h** ou **Recorrente**, com limite próprio ≤ limite do físico e fatura consolidada no físico.
+- **Flexibilidade escolhida pelo cliente:** escolha livre de **dia de vencimento (1 a 28)**, **limite desejado** (slider mínimo de R$ 100, ou R$ 50 se o limite aprovado for `< R$ 100`) e **programa de recompensa** (`POINTS`, `CASHBACK` ou `INVESTBACK`).
+- **Calendário bancário brasileiro (`BrazilianBusinessDayUtils`):** fechamento dinâmico **7 dias antes** do vencimento nominal e prorrogação automática para o **próximo dia útil** em sábados, domingos, 13 feriados bancários nacionais (incluindo Carnaval, Corpus Christi e 20/11 — Lei nº 14.759/2023) e último dia útil do ano (Resolução CMN nº 4.880/2020 e Lei nº 7.089/1983).
+- **Limite flexível, rotativo e pagamento parcial:**
+  - Multiplicador de limite flexível por categoria para aprovação de compras acima do limite base.
+  - Pagamento **total, parcial, mínimo (15%)** e **antecipação** com juros rotativos diferenciados por categoria e **trava legal de 100%** sobre o principal original.
+  - Marcação de canal de compra (`ONLINE` ou `PHYSICAL`).
+- **Cartões de outros bancos:** cadastro (número fictício, bandeira e emissor) e exclusão.
+- **Exibição segura de dados:** oculto exibe **BIN (6 primeiros) + 4 últimos** (`4532 55** **** 7890`); ao revelar (exigindo **senha + SToken**), os **16 dígitos completos** são exibidos **apenas em cartões virtuais do Banco Samsung** com ocultação automática em 30s.
+
+### 4. Salas VIP, Passes & Samsung Rewards
+- **DragonPass (Visa Airport Companion):** elegibilidade real por categoria (Classic/Gold sem acesso; Platinum/Signature pago US$ 49; Infinite 4 grátis/ano; Infinite Private ilimitado + 2 convidados) com emissão de passe QR Code.
+- **Carteira de Passes:** Transporte, Cupons, Fidelidade, CPF Digital (mascarado LGPD) e Cartões de Embarque.
+- **Samsung Rewards:** acúmulo por transação/dólar e resgate de cashback ou cupons.
+
+### 5. Perfil, Segurança & Auditoria
+- **Perfil (`/profile`):** edição de e-mail/telefone, alteração de senha, **nome próprio imutável por segurança** e encerramento definitivo de conta (com saldo zerado, cancelamento automático de cartões e remoção de chaves Pix).
+- **SToken (`/api/v1/security/stoken`):** chave de segurança rotativa de 6 dígitos (HMAC-SHA256, janela de 30s) exigida junto à senha para revelar dados do cartão e autorizar operações sensíveis.
+- **Trilha de Auditoria (`/security`):** histórico de ações da conta (`AuditLog`) com filtro de busca e ofuscação de payloads sensíveis.
+
+---
 
 ## Como Executar Localmente
 
-### 1. Subir infraestrutura (PostgreSQL, Redis e RabbitMQ)
+### Pré-requisitos
+- Java 21+
+- Node.js 20+
+- Docker e Docker Compose (PostgreSQL, RabbitMQ e Redis)
 
-```bash
-cd backend
-docker compose up -d
-```
-
-### 2. Rodar o Backend (Quarkus)
-
-```bash
+### 1. Backend (Quarkus)
+```powershell
 cd backend
 ./mvnw quarkus:dev
 ```
+- API disponível em: `http://localhost:8080`
+- Swagger UI: `http://localhost:8080/q/swagger-ui`
 
-* **API:** `http://localhost:8080`
-* **Swagger UI:** `http://localhost:8080/q/swagger-ui`
-
-### 3. Rodar o Frontend (Next.js)
-
-```bash
+### 2. Frontend (Next.js)
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
+- Aplicação disponível em: `http://localhost:3000`
 
-* **Aplicação Web:** `http://localhost:3000`
-
-### 4. Executar Testes de Integração
-
-Com os containers de infraestrutura ativos:
-
-```bash
+### 3. Testes e Validação
+```powershell
+# Backend (JUnit / RestAssured / QuarkusTest)
 cd backend
 ./mvnw test
+
+# Frontend (checagem estrita de tipos TypeScript)
+cd frontend
+npx tsc --noEmit
 ```
 
-A suíte `WalletCoreIntegrationTest` valida de ponta a ponta: proteção JWT (`401`), registro sem vazamento de dados, depósito assíncrono via RabbitMQ, idempotência no Redis (`409`), transferência Pix entre duas contas, ciclo completo de cartões e trilha de auditoria.
+---
+
+## Roadmap das Próximas Etapas
+- **Fase 5B:** Telas `/cards` e `/cards/[id]` (cores oficiais por categoria, **logo oficial da Visa**, **loading Samsung de 4 esferas**, slider de limite, virtuais 24h/recorrentes, compras Online/Físico, antecipação/mínimo, exportação de fatura em PDF e SToken no topo).
+- **Fase 5C:** Investimentos (`/investments` com Renda Fixa, Variável, Fundo Multimercado e CDB Mais Limite), Crédito/Empréstimos/Cheque Especial (`/services`), Contestações & Saldo Bloqueado, transferências estendidas (Copia e Cola, Agência/Conta e TED), fidelidade (Smiles, LATAM Pass, Azul, TAP e Uber) e revisão final de segurança bancária.

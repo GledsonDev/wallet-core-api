@@ -1,6 +1,7 @@
 package com.wallet.application;
 
 import com.wallet.domain.AuditLog;
+import com.wallet.infrastructure.security.SecurityTokenService;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -32,6 +33,9 @@ public class SecurityController {
     @Inject
     JsonWebToken jwt;
 
+    @Inject
+    SecurityTokenService stokenService;
+
     @GET
     @Path("/audit-logs")
     @RolesAllowed("USER")
@@ -46,5 +50,14 @@ public class SecurityController {
         ).page(0, safeLimit).list();
 
         return Response.ok(logs).build();
+    }
+
+    @GET
+    @Path("/stoken")
+    @RolesAllowed("USER")
+    @Operation(summary = "Gerar SToken", description = "Retorna o token de segurança atual (SToken) da conta autenticada.")
+    public Response getSToken() {
+        UUID accountId = UUID.fromString(jwt.getName());
+        return Response.ok(stokenService.generateCurrentToken(accountId)).build();
     }
 }

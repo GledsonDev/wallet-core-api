@@ -7,4 +7,6 @@ public class PixRequestDTO {
     public String destinationCpf;
     public BigDecimal amount;
     public String idempotencyKey;
+    public String infoPagador;
+    public String txid;
 }

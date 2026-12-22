@@ -4,6 +4,7 @@ import com.wallet.infrastructure.security.EncryptedStringConverter;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -30,6 +31,19 @@ public class Account extends PanacheEntityBase {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     public AccountStatus status = AccountStatus.ACTIVE;
+
+    public String email;
+
+    public String phone;
+
+    @Column(name = "rewards_points")
+    public Integer rewardsPoints = 0;
+
+    @Column(name = "closed_at")
+    public Instant closedAt;
+
+    @Column(name = "close_reason", length = 240)
+    public String closeReason;
 
     public enum AccountStatus {
         ACTIVE, BLOCKED_SUSPICIOUS, CLOSED

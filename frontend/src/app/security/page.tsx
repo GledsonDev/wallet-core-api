@@ -38,28 +38,39 @@ function formatDate(raw?: string) {
   }).format(date);
 }
 
+function actionBadge(action: string) {
+  if (action.startsWith('PIX_')) return 'bg-[var(--sw-blue-soft)] text-[var(--sw-blue)]';
+  if (action.startsWith('CARD_')) return 'bg-[var(--sw-surface-muted)] text-[var(--sw-text)] border border-[var(--sw-border)]';
+  if (action === 'LOGIN') return 'bg-[var(--sw-success-bg)] text-[var(--sw-success)]';
+  return 'bg-[var(--sw-warning-bg)] text-[var(--sw-warning)]';
+}
+
 const controls = [
   {
-    title: 'Autenticação JWT',
-    detail: 'Bearer Token com RBAC (@RolesAllowed("USER")) e validação de titularidade.',
+    title: 'Autenticação JWT & RBAC',
+    detail:
+      'Bearer Token assinado com validação de titularidade por accountId em todas as rotas privadas.',
     badge: 'ATIVO',
     icon: KeyRound,
   },
   {
-    title: 'Criptografia AES-256',
-    detail: 'CPF, chaves Pix e CVVs armazenados cifrados via CryptoUtils.',
+    title: 'Criptografia AES-256 & LGPD',
+    detail:
+      'CPF, chaves Pix e CVV cifrados via CryptoUtils; comprovantes e DICT exibem documentos mascarados.',
     badge: 'ATIVO',
     icon: Lock,
   },
   {
-    title: 'Rate Limiting (Bucket4j)',
-    detail: 'Limite por IP com bypass de preflight OPTIONS e resposta HTTP 429.',
-    badge: '100 REQ/MIN',
+    title: 'Rate Limiting & HMAC-SHA256',
+    detail:
+      'Bucket4j (100 req/min por IP) e assinatura HMAC em tempo constante no Webhook Pix e nos comprovantes.',
+    badge: 'ATIVO',
     icon: Gauge,
   },
   {
     title: 'Idempotência + RabbitMQ',
-    detail: 'Deduplicação via Redis e processamento assíncrono de créditos.',
+    detail:
+      'Deduplicação via Redis por idempotencyKey/EndToEndId e processamento assíncrono de créditos.',
     badge: 'ATIVO',
     icon: Activity,
   },
@@ -76,10 +87,14 @@ export default function SecurityPage() {
     setLoading(true);
     setError('');
     try {
-      const response = await api.get<AuditLogItem[]>('/security/audit-logs?limit=100');
+      const response = await api.get<AuditLogItem[]>(
+        '/security/audit-logs?limit=100'
+      );
       setLogs(Array.isArray(response.data) ? response.data : []);
     } catch (err: any) {
-      if (err.response?.status !== 401) {
+      if (err.response?.status === 401) {
+        router.replace('/login');
+      } else {
         setError(
           err.response?.data?.message ||
             (typeof err.response?.data === 'string' ? err.response.data : null) ||
@@ -112,136 +127,144 @@ export default function SecurityPage() {
   }, [logs, search]);
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-6 md:p-10">
-      <div className="max-w-5xl mx-auto space-y-8">
-        <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-800 pb-6">
-          <div>
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white transition-colors mb-2"
-            >
-              <ArrowLeft size={16} />
-              Voltar ao Dashboard
-            </Link>
-            <h1 className="text-2xl font-bold text-white flex items-center gap-2.5">
-              <ShieldCheck className="text-emerald-400" size={26} />
-              Segurança &amp; Anti-Fraude
-            </h1>
-            <p className="text-sm text-slate-400">
-              Controles ativos da plataforma e trilha de auditoria da conta.
-            </p>
-          </div>
-
-          <button
-            onClick={loadLogs}
-            disabled={loading}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 hover:border-slate-700 text-sm text-slate-300 transition-colors cursor-pointer disabled:opacity-50"
+    <div className="max-w-6xl mx-auto px-4 sm:px-8 py-8 space-y-6">
+      <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+        <div className="space-y-1.5">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--sw-text-secondary)] hover:text-[var(--sw-text)] transition-colors"
           >
-            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-            Atualizar
-          </button>
-        </header>
+            <ArrowLeft size={15} />
+            Voltar ao início
+          </Link>
+          <h1 className="text-[28px] font-bold tracking-tight text-[var(--sw-text)] flex items-center gap-2.5">
+            <ShieldCheck className="text-[var(--sw-blue)]" size={26} />
+            Segurança &amp; Auditoria
+          </h1>
+          <p className="text-[13px] text-[var(--sw-text-secondary)]">
+            Controles ativos da plataforma e trilha completa de eventos da conta.
+          </p>
+        </div>
 
-        {/* Controles Ativos */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {controls.map(({ title, detail, badge, icon: Icon }) => (
-            <div
-              key={title}
-              className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex items-start gap-4"
-            >
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center shrink-0">
-                <Icon size={20} />
+        <button
+          type="button"
+          onClick={loadLogs}
+          disabled={loading}
+          className="inline-flex items-center gap-2 px-4 py-2.5 samsung-btn-outline text-[13px] font-semibold cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+          Atualizar
+        </button>
+      </header>
+
+      <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {controls.map(({ title, detail, badge, icon: Icon }) => (
+          <div key={title} className="samsung-card p-6 flex items-start gap-4">
+            <div className="w-10 h-10 rounded-full bg-[var(--sw-surface-muted)] border border-[var(--sw-border)] text-[var(--sw-blue)] flex items-center justify-center shrink-0">
+              <Icon size={18} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-[14px] font-bold text-[var(--sw-text)]">{title}</h2>
+                <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--sw-success-bg)] text-[var(--sw-success)] shrink-0">
+                  {badge}
+                </span>
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-white">{title}</h2>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 shrink-0">
-                    {badge}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400 mt-1">{detail}</p>
-              </div>
+              <p className="text-[12px] text-[var(--sw-text-secondary)] mt-1 leading-relaxed">
+                {detail}
+              </p>
             </div>
-          ))}
-        </section>
-
-        {/* Filtro */}
-        <section className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-          <div className="relative">
-            <Search
-              size={16}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"
-            />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filtrar por ação (PIX_KEY_REGISTERED, CARD_BLOCKED...) ou detalhes..."
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500"
-            />
           </div>
-        </section>
+        ))}
+      </section>
 
-        {error && (
-          <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-sm">
-            {error}
+      <section className="samsung-card p-4">
+        <div className="relative">
+          <Search
+            size={16}
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--sw-text-muted)]"
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Filtrar por ação (PIX_WEBHOOK_RECEIVED, CARD_BLOCKED...) ou EndToEndId..."
+            className="w-full sw-input rounded-full pl-11 pr-4 py-2.5 text-[13px]"
+          />
+        </div>
+      </section>
+
+      {error && (
+        <div className="p-4 rounded-2xl sw-alert-danger text-[13px]">
+          {error}
+        </div>
+      )}
+
+      <section className="samsung-card overflow-hidden">
+        <div className="px-6 py-4 border-b border-[var(--sw-border)] flex items-center justify-between">
+          <h2 className="text-[15px] font-bold text-[var(--sw-text)]">
+            Trilha de Auditoria (AuditLog)
+          </h2>
+          <span className="text-[12px] text-[var(--sw-text-muted)] tabular-nums">
+            {filteredLogs.length}{' '}
+            {filteredLogs.length === 1 ? 'evento' : 'eventos'}
+          </span>
+        </div>
+
+        {loading ? (
+          <div className="p-6 space-y-3">
+            {[1, 2, 3].map((i) => (
+              <div
+                key={i}
+                className="h-14 rounded-2xl bg-[var(--sw-surface-muted)] animate-pulse"
+              />
+            ))}
           </div>
-        )}
-
-        {/* Trilha de Auditoria */}
-        <section className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-          <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-white">
-              Trilha de Auditoria (AuditLog)
-            </h2>
-            <span className="text-xs text-slate-400">
-              {filteredLogs.length} {filteredLogs.length === 1 ? 'evento' : 'eventos'}
-            </span>
+        ) : filteredLogs.length === 0 ? (
+          <div className="p-12 text-center text-[13px] text-[var(--sw-text-muted)]">
+            Nenhum registro de auditoria encontrado.
           </div>
-
-          {loading ? (
-            <div className="p-6 space-y-3">
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="h-14 rounded-xl bg-slate-950/70 border border-slate-800/60 animate-pulse"
-                />
-              ))}
-            </div>
-          ) : filteredLogs.length === 0 ? (
-            <div className="p-12 text-center text-sm text-slate-500">
-              Nenhum registro de auditoria encontrado.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-800 text-xs uppercase tracking-wider text-slate-400 bg-slate-950/50">
-                    <th className="py-3.5 px-5">Ação</th>
-                    <th className="py-3.5 px-5">Detalhes</th>
-                    <th className="py-3.5 px-5">Data/Hora</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800 text-sm">
-                  {filteredLogs.map((log, idx) => (
-                    <tr key={log.id ?? idx} className="hover:bg-slate-800/30">
-                      <td className="py-3.5 px-5 font-mono text-xs text-indigo-300 whitespace-nowrap">
-                        {log.action || '—'}
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[var(--sw-border)] text-[11px] font-semibold uppercase tracking-wider text-[var(--sw-text-muted)] bg-[var(--sw-surface-muted)]">
+                  <th className="py-3.5 px-6">Ação</th>
+                  <th className="py-3.5 px-4">Detalhes</th>
+                  <th className="py-3.5 px-6 text-right">Data / Hora</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--sw-border)] text-[13px]">
+                {filteredLogs.map((log, idx) => {
+                  const action = log.action || 'EVENT';
+                  return (
+                    <tr
+                      key={log.id ?? idx}
+                      className="hover:bg-[var(--sw-surface-muted)] transition-colors"
+                    >
+                      <td className="py-3.5 px-6 whitespace-nowrap">
+                        <span
+                          className={`inline-block font-mono text-[11px] font-semibold px-2.5 py-1 rounded-full ${actionBadge(
+                            action
+                          )}`}
+                        >
+                          {action}
+                        </span>
                       </td>
-                      <td className="py-3.5 px-5 text-slate-300">
+                      <td className="py-3.5 px-4 text-[var(--sw-text-secondary)] break-words">
                         {log.details || '—'}
                       </td>
-                      <td className="py-3.5 px-5 text-slate-400 whitespace-nowrap">
-                        {formatDate(log.createdAt ?? log.timestamp)}
+                      <td className="py-3.5 px-6 text-right text-[var(--sw-text-secondary)] whitespace-nowrap tabular-nums text-[12px]">
+                        {formatDate(log.timestamp ?? log.createdAt)}
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      </div>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
