@@ -22,16 +22,19 @@ services:
         sync: false
       - key: WALLET_SECURITY_STOKEN_MASTER_SECRET
         sync: false
+      - key: WALLET_SECURITY_SECRET_KEY
+        sync: false
       - key: REDIS_URL
         sync: false
-      # Opcional caso utilize CloudAMQP gratuito:
-      # - key: RABBITMQ_HOST
-      #   sync: false
-      # - key: RABBITMQ_PORT
-      #   sync: false
-      # - key: RABBITMQ_USERNAME
-      #   sync: false
-      # - key: RABBITMQ_PASSWORD
-      #   sync: false
-      # - key: RABBITMQ_SSL
-      #   value: "true"
+      - key: RABBITMQ_HOST
+        sync: false
+      - key: RABBITMQ_PORT
+        value: "5671"
+      - key: RABBITMQ_USERNAME
+        sync: false
+      - key: RABBITMQ_PASSWORD
+        sync: false
+      - key: RABBITMQ_VHOST
+        sync: false
+      - key: RABBITMQ_SSL
+        value: "true"
