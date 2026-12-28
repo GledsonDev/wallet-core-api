@@ -29,7 +29,7 @@ export function MiniAreaChart({
   if (!points || points.length < 2) {
     return (
       <div className="h-24 rounded-2xl bg-(--sw-surface-muted) flex items-center justify-center text-[12px] text-(--sw-text-muted)">
-        Sem histórico suficiente para gráfico.
+        Sem histórico suficiente para exibir o gráfico.
       </div>
     );
   }
@@ -58,9 +58,10 @@ export function MiniAreaChart({
   const first = values[0];
   const last = values[values.length - 1];
   const deltaPct = first > 0 ? ((last - first) / first) * 100 : 0;
+  const chartKey = `${points.length}-${first.toFixed(2)}-${last.toFixed(2)}`;
 
   return (
-    <div className="space-y-1.5">
+    <div key={chartKey} className="space-y-1.5">
       <div className="flex items-center justify-between text-[11px] tabular-nums text-(--sw-text-muted)">
         <span>Início: {formatCompactBRL(first)}</span>
         <span className={`font-bold ${deltaPct >= 0 ? 'text-(--sw-success)' : 'text-(--sw-danger)'}`}>
@@ -75,9 +76,17 @@ export function MiniAreaChart({
             <stop offset="100%" stopColor={accent} stopOpacity="0.01" />
           </linearGradient>
         </defs>
-        <path d={areaPath} fill={`url(#grad-${accent.replace('#', '')}-${height})`} />
-        <path d={linePath} fill="none" stroke={accent} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx={coords[coords.length - 1].x} cy={coords[coords.length - 1].y} r="4" fill={accent} />
+        <path className="sw-chart-area" d={areaPath} fill={`url(#grad-${accent.replace('#', '')}-${height})`} />
+        <path
+          className="sw-chart-line"
+          d={linePath}
+          fill="none"
+          stroke={accent}
+          strokeWidth="2.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle className="sw-pop-in" cx={coords[coords.length - 1].x} cy={coords[coords.length - 1].y} r="4.2" fill={accent} />
       </svg>
       {showLabels && (
         <div className="flex justify-between text-[10px] text-(--sw-text-muted) tabular-nums px-1">

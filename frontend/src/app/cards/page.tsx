@@ -116,9 +116,13 @@ interface RewardPartner {
 interface RewardsStatementState {
   pointsBalance: number;
   walletTier: string;
+  tierUnlockedBy?: string;
   walletMonthlyTransactions: number;
   walletMaxMonthlyTransactions: number;
   walletPointsPerPurchase: number;
+  samsungMonthlyCardSpend?: number;
+  silverSpendTarget?: number;
+  goldSpendTarget?: number;
   entries: RewardPointEntry[];
   partners: RewardPartner[];
 }
@@ -224,6 +228,9 @@ export default function CardsPage() {
     walletMonthlyTransactions: 0,
     walletMaxMonthlyTransactions: 30,
     walletPointsPerPurchase: 10,
+    samsungMonthlyCardSpend: 0,
+    silverSpendTarget: 1500,
+    goldSpendTarget: 5000,
     entries: [],
     partners: [],
   });
@@ -797,7 +804,7 @@ export default function CardsPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5">
-              {cards.map((card) => {
+              {cards.map((card, cardIdx) => {
                 const info = revealed[card.id];
                 const deliv = deliveryMap[card.id];
                 const inDelivery = !card.external && deliv && deliv.deliveryStatus && deliv.deliveryStatus !== 'ACTIVATED';
@@ -808,7 +815,7 @@ export default function CardsPage() {
                 const availableLimit = Number(card.availableLimit ?? creditLimit);
 
                 return (
-                  <div key={card.id} className="samsung-card sw-card-lift p-5 flex flex-col gap-4">
+                  <div key={card.id} className={`samsung-card sw-card-lift sw-card-enter sw-stagger-${(cardIdx % 6) + 1} p-5 flex flex-col gap-4`}>
                     <div className={`rounded-2xl p-5 text-white flex flex-col justify-between min-h-52 ${cardGradient(card)}`}>
                       <div className="flex items-start justify-between gap-2">
                         {card.external ? (
@@ -907,24 +914,13 @@ export default function CardsPage() {
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        disabled={isBusy || isBlocked || isCancelled || Boolean(inDelivery)}
-                        onClick={() => {
-                          if (info) clearReveal(card.id);
-                          else { setStepUpErr(''); setStepUpMode({ type: 'reveal', cardId: card.id }); }
-                        }}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-2 samsung-btn-outline text-[11px] font-semibold cursor-pointer disabled:opacity-40"
-                      >
-                        {info ? <EyeOff size={13} /> : <Eye size={13} />} {info ? 'Ocultar' : 'Ver CVV'}
-                      </button>
-                      <button
-                        type="button"
                         disabled={isBusy || isCancelled || Boolean(inDelivery)}
                         onClick={() => handleToggleBlock(card)}
-                        className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-full text-[11px] font-semibold cursor-pointer disabled:opacity-40 ${isBlocked ? 'samsung-btn-blue' : 'samsung-btn-primary'}`}
+                        className={`flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full text-[12px] font-semibold cursor-pointer disabled:opacity-40 ${isBlocked ? 'samsung-btn-blue' : 'samsung-btn-primary'}`}
                       >
-                        {isBlocked ? <Unlock size={13} /> : <Lock size={13} />} {isBlocked ? 'Ativar' : 'Bloquear'}
+                        {isBlocked ? <Unlock size={13} /> : <Lock size={13} />} {isBlocked ? 'Desbloquear cartão' : 'Bloquear temporariamente'}
                       </button>
-                      <button type="button" disabled={isBusy} onClick={() => handleDeleteCard(card)} className="p-2.5 rounded-full border border-(--sw-border) text-(--sw-danger) hover:bg-(--sw-danger-bg) cursor-pointer disabled:opacity-40">
+                      <button type="button" disabled={isBusy} onClick={() => handleDeleteCard(card)} className="p-2.5 rounded-full border border-(--sw-border) text-(--sw-danger) hover:bg-(--sw-danger-bg) cursor-pointer disabled:opacity-40" title="Remover cartão">
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -1040,19 +1036,56 @@ export default function CardsPage() {
               </div>
             </div>
 
-            {/* Progresso mensal Bronze -> Prata -> Ouro */}
-            <div className="rounded-2xl bg-(--sw-surface-muted) p-4 space-y-2">
-              <div className="flex justify-between text-[12px] tabular-nums">
-                <span className="font-semibold text-(--sw-text)">
-                  Compras via Samsung Wallet no mês: {rewardsState.walletMonthlyTransactions}/{rewardsState.walletMaxMonthlyTransactions}
+            {/* Progresso mensal Bronze -> Prata -> Ouro (DUPLO CRITÉRIO: QUALQUER UM AVANÇA!) */}
+            <div className="rounded-2xl bg-(--sw-surface-muted) p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                <span className="font-bold text-(--sw-text)">
+                  Evolução de nível no mês (atinja qualquer um dos dois critérios)
                 </span>
-                <span className="text-(--sw-text-muted)">Bronze (1–10) · Prata (11–20) · Ouro (21–30)</span>
+                <span className="text-(--sw-blue) font-semibold">
+                  Nível atual: {rewardsState.walletTier} ({rewardsState.walletPointsPerPurchase} pts/compra Wallet)
+                </span>
               </div>
-              <div className="h-2.5 rounded-full bg-(--sw-border) overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-(--sw-blue)"
-                  style={{ width: `${Math.min(100, (rewardsState.walletMonthlyTransactions / 30) * 100)}%` }}
-                />
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 tabular-nums">
+                {/* Critério 1: Quantidade de compras via Samsung Wallet */}
+                <div className="rounded-xl bg-(--sw-surface) border border-(--sw-border) p-3.5 space-y-2">
+                  <div className="flex justify-between text-[12px]">
+                    <span className="font-semibold text-(--sw-text)">
+                      1. Compras na Samsung Wallet: {rewardsState.walletMonthlyTransactions}/{rewardsState.walletMaxMonthlyTransactions}
+                    </span>
+                    <span className="text-[10.5px] text-(--sw-text-muted)">Prata: 11 · Ouro: 21</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-(--sw-surface-muted) overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-(--sw-blue) sw-bar-grow"
+                      style={{ width: `${Math.min(100, (rewardsState.walletMonthlyTransactions / 21) * 100)}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Critério 2: Volume de gastos nos cartões Banco Samsung no mês */}
+                <div className="rounded-xl bg-(--sw-surface) border border-(--sw-border) p-3.5 space-y-2">
+                  <div className="flex justify-between text-[12px]">
+                    <span className="font-semibold text-(--sw-text)">
+                      2. Gastos nos cartões Banco Samsung: {formatBRL(Number(rewardsState.samsungMonthlyCardSpend || 0))}
+                    </span>
+                    <span className="text-[10.5px] text-(--sw-text-muted)">
+                      Prata: {formatBRL(Number(rewardsState.silverSpendTarget || 1500))} · Ouro: {formatBRL(Number(rewardsState.goldSpendTarget || 5000))}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-(--sw-surface-muted) overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-(--sw-success) sw-bar-grow"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          (Number(rewardsState.samsungMonthlyCardSpend || 0) / Number(rewardsState.goldSpendTarget || 5000)) * 100
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -1248,8 +1281,8 @@ export default function CardsPage() {
 
       {/* MODAL RASTREIO & DESBLOQUEIO DE CARTÃO FÍSICO RECEBIDO COM CVV */}
       {trackCardId && trackInfo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]">
-          <div className="samsung-card sw-modal-in w-full max-w-md p-7 space-y-5">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/55 backdrop-blur-[2px] p-4 flex items-start sm:items-center justify-center">
+          <div className="samsung-card sw-modal-in w-full max-w-md p-6 sm:p-7 space-y-5 my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between">
               <div>
                 <p className="font-mono text-[11px] font-bold text-(--sw-blue)">Rastreio {trackInfo.trackingCode}</p>
@@ -1304,12 +1337,12 @@ export default function CardsPage() {
                   <input type="text" maxLength={4} required value={actCvv} onChange={(e) => setActCvv(e.target.value.replace(/\D/g, ''))} placeholder="CVV (verso)" className="sw-input rounded-2xl px-3.5 py-2.5 text-[13px] font-mono" />
                 </div>
                 <button type="submit" className="w-full samsung-btn-blue py-3 text-[13px] font-semibold cursor-pointer">
-                  Desbloquear com senha e SToken
+                  Desbloquear cartão
                 </button>
               </form>
             ) : (
               <p className="text-[12px] text-(--sw-text-secondary) bg-(--sw-surface-muted) rounded-xl p-3">
-                Por segurança, o desbloqueio é liberado assim que a transportadora confirmar a entrega (você pode avançar a entrega na página Simulador).
+                Por segurança, o desbloqueio com o CVV é liberado automaticamente assim que a transportadora confirmar a entrega no endereço cadastrado.
               </p>
             )}
           </div>
@@ -1318,8 +1351,8 @@ export default function CardsPage() {
 
       {/* MODAL PAGAR VIA SAMSUNG WALLET (CARTÃO DE OUTRO BANCO) */}
       {walletPayCard && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]">
-          <div className="samsung-card sw-modal-in w-full max-w-md p-7 space-y-4">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/55 backdrop-blur-[2px] p-4 flex items-start sm:items-center justify-center">
+          <div className="samsung-card sw-modal-in w-full max-w-md p-6 sm:p-7 space-y-4 my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-[18px] font-bold text-(--sw-text)">Pagar via Samsung Wallet</h2>
@@ -1346,7 +1379,7 @@ export default function CardsPage() {
               <input type="text" required value={wpMerchant} onChange={(e) => setWpMerchant(e.target.value)} placeholder="Estabelecimento" className="w-full sw-input rounded-2xl px-4 py-2.5 text-[13px]" />
               <input type="number" step="0.01" min="0.01" required value={wpAmount} onChange={(e) => setWpAmount(e.target.value)} placeholder="Valor R$" className="w-full sw-input rounded-2xl px-4 py-2.5 text-[14px] font-bold tabular-nums" />
               <button type="submit" className="w-full samsung-btn-blue py-3 text-[13px] font-semibold cursor-pointer">
-                Pagar com senha e SToken
+                Pagar agora
               </button>
             </form>
           </div>
@@ -1355,8 +1388,8 @@ export default function CardsPage() {
 
       {/* MODAL RESGATE / TRANSFERÊNCIA REWARDS (SIMULAÇÃO LIVE + REQUISITOS REAIS DE MILHAS) */}
       {convertPartner && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]">
-          <div className="samsung-card sw-modal-in w-full max-w-md p-7 space-y-4 max-h-[92vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/55 backdrop-blur-[2px] p-4 flex items-start sm:items-center justify-center">
+          <div className="samsung-card sw-modal-in w-full max-w-md p-6 sm:p-7 space-y-4 my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-[18px] font-bold text-(--sw-text)">{convertPartner.name}</h2>
@@ -1429,7 +1462,7 @@ export default function CardsPage() {
               )}
 
               <button type="submit" className="w-full samsung-btn-blue py-3 text-[13px] font-semibold cursor-pointer">
-                Confirmar com senha e SToken
+                Confirmar resgate
               </button>
             </form>
           </div>
@@ -1438,8 +1471,8 @@ export default function CardsPage() {
 
       {/* MODAL GIFT CARD UBER GERADO (CÓDIGO + PASSO A PASSO OFICIAL) */}
       {uberGiftResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]">
-          <div className="samsung-card sw-modal-in w-full max-w-md p-7 space-y-5">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/55 backdrop-blur-[2px] p-4 flex items-start sm:items-center justify-center">
+          <div className="samsung-card sw-modal-in w-full max-w-md p-6 sm:p-7 space-y-5 my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Gift size={20} className="text-(--sw-blue)" />
@@ -1483,8 +1516,8 @@ export default function CardsPage() {
 
       {/* MODAL PEDIR CARTÃO FÍSICO SAMSUNG (COM CONFIRMAÇÃO DE ENDEREÇO DE ENTREGA) */}
       {issueOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]">
-          <div className="samsung-card sw-modal-in w-full max-w-2xl p-7 space-y-5 max-h-[92vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/55 backdrop-blur-[2px] p-4 flex items-start sm:items-center justify-center">
+          <div className="samsung-card sw-modal-in w-full max-w-2xl p-6 sm:p-7 space-y-5 my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-[18px] font-bold text-(--sw-text)">Pedir Cartão Banco Samsung</h2>
@@ -1574,8 +1607,8 @@ export default function CardsPage() {
 
       {/* MODAL CARTÃO DE OUTRO BANCO (SOMENTE PAGAMENTO WALLET — SEM LIMITE E SEM VENCIMENTO!) */}
       {extOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]">
-          <div className="samsung-card sw-modal-in w-full max-w-lg p-7 space-y-4">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/55 backdrop-blur-[2px] p-4 flex items-start sm:items-center justify-center">
+          <div className="samsung-card sw-modal-in w-full max-w-lg p-6 sm:p-7 space-y-4 my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-[18px] font-bold text-(--sw-text)">Adicionar Cartão de Outro Banco</h2>
@@ -1620,8 +1653,8 @@ export default function CardsPage() {
 
       {/* MODAL ADICIONAR PASSE */}
       {passOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]">
-          <div className="samsung-card sw-modal-in w-full max-w-md p-7 space-y-4">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/55 backdrop-blur-[2px] p-4 flex items-start sm:items-center justify-center">
+          <div className="samsung-card sw-modal-in w-full max-w-md p-6 sm:p-7 space-y-4 my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h2 className="text-[18px] font-bold text-(--sw-text)">Adicionar passe</h2>
               <button type="button" onClick={() => setPassOpen(false)} className="p-2 rounded-full hover:bg-(--sw-surface-muted) cursor-pointer"><X size={18} /></button>

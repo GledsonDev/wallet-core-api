@@ -1,6 +1,7 @@
 package com.wallet.modules.investments;
 
 import com.wallet.domain.*;
+import com.wallet.infrastructure.calendar.BrazilianBusinessDayUtils;
 import com.wallet.infrastructure.security.SecurityTokenService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -9,6 +10,9 @@ import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
@@ -22,7 +26,10 @@ public class InvestmentService {
         30, 26, 23, 20, 16, 13, 10, 6, 3, 0
     };
 
+    private static final DateTimeFormatter BR_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
     @Inject SecurityTokenService stokenService;
+    @Inject BrazilianBusinessDayUtils businessDayUtils;
 
     public record AssetCompositionSlice(String label, int percent, String color) {}
 
@@ -32,12 +39,22 @@ public class InvestmentService {
         String productCode,
         String productName,
         String issuer,
+        String guarantee,
         String assetClass,
         String recommendedProfile,
         String riskLevel,
+        int riskScale,
+        String indexer,
         String liquidity,
+        String redemptionRule,
+        int settlementDays,
+        int lockupDays,
+        int maturityMonths,
+        BigDecimal minRedemption,
+        String cutoffTime,
         String adminFee,
         String taxRegime,
+        String taxDetails,
         boolean taxExempt,
         boolean iofApplicable,
         BigDecimal annualYieldRate,
@@ -53,7 +70,17 @@ public class InvestmentService {
         String productCode,
         String productName,
         String issuer,
+        String guarantee,
         String riskLevel,
+        int riskScale,
+        String liquidity,
+        String redemptionRule,
+        boolean redemptionAllowed,
+        String redemptionBlockedReason,
+        LocalDate unlockDate,
+        LocalDate maturityDate,
+        BigDecimal minRedemption,
+        BigDecimal maxRedeemableAmount,
         String adminFee,
         String taxRegime,
         BigDecimal investedAmount,
@@ -88,92 +115,158 @@ public class InvestmentService {
         BigDecimal cdbLimitTotal,
         BigDecimal cdbLimitMultiplier,
         List<PositionDetailDTO> positions,
+        List<InvestmentRedemption> pendingRedemptions,
         List<InvestmentCatalogItem> catalog
     ) {}
 
     private static final List<InvestmentCatalogItem> CATALOG = List.of(
         new InvestmentCatalogItem(
-            "CDB_MAIS_LIMITE",
-            "CDB Mais Limite (102% CDI)",
-            "Banco Samsung Brasil S.A.",
-            "CDB_CREDIT_LIMIT",
-            "CONSERVADOR",
-            "Baixo",
-            "Vinculado ao cartão",
-            "Taxa zero",
-            "IR regressivo (22,5% a 15%) · IOF regressivo até 29 dias",
-            false, true,
-            new BigDecimal("0.1350"),
-            new BigDecimal("100.00"),
-            "CDB com garantia do FGC até R$ 250 mil por CPF. O valor aplicado rende 102% do CDI e amplia o limite do seu cartão físico.",
-            null,
-            List.of(new AssetCompositionSlice("CDB Pós-Fixado CDI", 100, "#1428A0"))
-        ),
-        new InvestmentCatalogItem(
             "CDB_DI_LIQ",
             "CDB Liquidez Diária 105% CDI",
             "Banco Samsung Brasil S.A.",
+            "Garantia FGC até R$ 250.000 por CPF e instituição",
             "FIXED_INCOME",
             "CONSERVADOR",
             "Baixo",
-            "Diária (D+0)",
-            "Taxa zero",
+            1,
+            "105% do CDI (Pós-fixado)",
+            "Diária (D+0 — crédito imediato)",
+            "DAILY_D0",
+            0, 0, 24,
+            new BigDecimal("1.00"),
+            "Resgate disponível 24h (crédito imediato em conta)",
+            "Taxa zero (administração e custódia isentas)",
             "IR regressivo (22,5% a 15%) · IOF regressivo até 29 dias",
+            "IR sobre o rendimento: 22,5% (até 180d), 20% (181–360d), 17,5% (361–720d) e 15% (acima de 720d). IOF zerado após 30 dias.",
             false, true,
             new BigDecimal("0.1380"),
             new BigDecimal("50.00"),
-            "Ideal para reserva de emergência, com proteção FGC e resgate imediato para sua conta.",
+            "Indicado para reserva de emergência e objetivos de curto prazo, com resgate parcial ou total na hora.",
             null,
-            List.of(new AssetCompositionSlice("Títulos Bancários Pós-Fixados", 100, "#0072DE"))
+            List.of(new AssetCompositionSlice("Títulos Bancários Pós-Fixados (CDI)", 100, "#0072DE"))
         ),
         new InvestmentCatalogItem(
             "TESOURO_SELIC",
             "Tesouro Selic 2029",
             "Tesouro Nacional (Governo Federal)",
+            "Garantia Soberana do Tesouro Nacional",
             "FIXED_INCOME",
             "CONSERVADOR",
             "Muito Baixo",
-            "D+1 útil",
-            "0,20% a.a. custódia B3 (isento até R$ 10 mil)",
+            1,
+            "Taxa Selic + 0,06% a.a.",
+            "D+1 útil (solicita hoje, cai no próximo dia útil)",
+            "D_PLUS_1",
+            1, 0, 36,
+            new BigDecimal("10.00"),
+            "Solicitações até 13h em dias úteis liquidam em D+1 útil",
+            "0,20% a.a. custódia B3 (isento para saldo até R$ 10 mil)",
             "IR regressivo (22,5% a 15%) · IOF regressivo até 29 dias",
+            "Tributação regressiva de Renda Fixa sobre o lucro no resgate ou vencimento. IOF regressivo nos primeiros 29 dias.",
             false, true,
             new BigDecimal("0.1325"),
             new BigDecimal("100.00"),
-            "Título público federal indexado à taxa básica Selic, emitido pelo Tesouro Nacional.",
+            "Título público federal indexado à taxa básica de juros Selic, com baixa volatilidade e liquidez diária D+1.",
             null,
-            List.of(new AssetCompositionSlice("LFT — Tesouro Selic", 100, "#00A9E0"))
+            List.of(new AssetCompositionSlice("LFT — Tesouro Selic 2029", 100, "#00A9E0"))
         ),
         new InvestmentCatalogItem(
             "LCI_SAMSUNG",
             "LCI Imobiliária 94% CDI",
             "Banco Samsung Brasil S.A.",
+            "Garantia FGC até R$ 250.000 por CPF e instituição",
             "FIXED_INCOME",
             "CONSERVADOR",
             "Baixo",
-            "Carência 90 dias",
+            2,
+            "94% do CDI (Isento de IR)",
+            "Carência de 90 dias (após carência, liquidez diária D+0)",
+            "LOCKED_CARENCIA",
+            0, 90, 24,
+            new BigDecimal("100.00"),
+            "Resgate bloqueado nos primeiros 90 dias; após carência, D+0",
             "Taxa zero",
             "Isento de IR e IOF para Pessoa Física",
+            "Conforme legislação vigente, rendimentos de LCI são 100% isentos de Imposto de Renda e IOF para pessoas físicas.",
             true, false,
             new BigDecimal("0.1240"),
             new BigDecimal("500.00"),
-            "Letra de Crédito Imobiliário com proteção FGC e isenção total de Imposto de Renda para pessoa física.",
+            "Letra de Crédito Imobiliário lastreada em financiamentos habitacionais, unindo proteção FGC e isenção fiscal.",
             null,
             List.of(new AssetCompositionSlice("Crédito Imobiliário (LCI)", 100, "#00B388"))
+        ),
+        new InvestmentCatalogItem(
+            "CDB_PREFIXADO_2028",
+            "CDB Prefixado 13,90% a.a. (Venc. 2028)",
+            "Banco Samsung Brasil S.A.",
+            "Garantia FGC até R$ 250.000 por CPF e instituição",
+            "FIXED_INCOME",
+            "MODERADO",
+            "Baixo-Médio",
+            2,
+            "13,90% a.a. (Prefixado)",
+            "Somente no vencimento (24 meses)",
+            "AT_MATURITY",
+            0, 0, 24,
+            new BigDecimal("100.00"),
+            "Sem resgate antecipado — crédito automático na data de vencimento",
+            "Taxa zero",
+            "IR regressivo (15% no vencimento de 24 meses)",
+            "Taxa travada até o vencimento. Por permanecer acima de 720 dias, conta com a menor alíquota da tabela regressiva de IR (15%).",
+            false, false,
+            new BigDecimal("0.1390"),
+            new BigDecimal("500.00"),
+            "Você sabe exatamente quanto vai receber no vencimento, independente das oscilações da taxa Selic.",
+            null,
+            List.of(new AssetCompositionSlice("CDB Prefixado Vencimento 2028", 100, "#4F46E5"))
+        ),
+        new InvestmentCatalogItem(
+            "CDB_MAIS_LIMITE",
+            "CDB Mais Limite (102% CDI)",
+            "Banco Samsung Brasil S.A.",
+            "Garantia FGC até R$ 250.000 por CPF e instituição",
+            "CDB_CREDIT_LIMIT",
+            "CONSERVADOR",
+            "Baixo",
+            1,
+            "102% do CDI",
+            "Diária (D+0) sobre o valor não comprometido no cartão",
+            "DAILY_D0",
+            0, 0, 24,
+            new BigDecimal("1.00"),
+            "Resgate parcial ou total da parcela livre com crédito imediato",
+            "Taxa zero",
+            "IR regressivo (22,5% a 15%) · IOF regressivo até 29 dias",
+            "O valor aplicado rende 102% do CDI e amplia o limite do cartão físico vinculado. A parcela livre pode ser resgatada a qualquer momento.",
+            false, true,
+            new BigDecimal("0.1350"),
+            new BigDecimal("100.00"),
+            "Amplia o limite do seu cartão físico Banco Samsung enquanto seu dinheiro rende 102% do CDI com proteção FGC.",
+            null,
+            List.of(new AssetCompositionSlice("CDB Pós-Fixado Vinculado", 100, "#1428A0"))
         ),
         new InvestmentCatalogItem(
             "FUNDO_INVESTBACK",
             "Fundo Multimercado Samsung Macro FIC FIM",
             "Samsung Asset Management Ltda.",
+            "Patrimônio segregado sob fiscalização CVM/ANBIMA (sem FGC)",
             "MULTIMARKET_INVESTBACK",
             "MODERADO",
             "Médio",
-            "Cotização D+1 · Liquidação D+2",
-            "0,65% a.a. adm. · 10% perf. acima CDI",
+            3,
+            "Estratégia Macro Multimercado (meta CDI + 2%)",
+            "Cotização D+1 · Liquidação D+2 úteis",
+            "D_PLUS_2",
+            2, 0, 0,
+            new BigDecimal("10.00"),
+            "Solicitações até 14h cotizam em D+1 e creditam em conta em D+2 úteis",
+            "0,65% a.a. administração · 10% performance acima do CDI",
             "IR regressivo (22,5% a 15%) · Come-cotas mai/nov · IOF < 30d",
+            "Fundo de longo prazo sujeito a come-cotas semestral (15% em maio e novembro) e complemento de IR regressivo no resgate.",
             false, true,
             new BigDecimal("0.1450"),
             new BigDecimal("10.00"),
-            "Carteira diversificada entre juros, inflação, câmbio e crédito privado. Recebe também aportes automáticos de Investback.",
+            "Gestão ativa diversificada entre juros, inflação, crédito privado e moedas. Também recebe aportes automáticos de Investback.",
             "Rentabilidade exibida refere-se aos últimos 12 meses. Rentabilidade passada não é garantia de resultados futuros.",
             List.of(
                 new AssetCompositionSlice("Títulos Públicos & Juros", 42, "#1428A0"),
@@ -185,17 +278,25 @@ public class InvestmentService {
         new InvestmentCatalogItem(
             "ETF_BOVA11",
             "BOVA11 · ETF Índice Bovespa",
-            "BlackRock Brasil / B3",
+            "BlackRock Brasil / Negociado na B3",
+            "Cotas custodiadas na B3 em nome do investidor (sem FGC)",
             "VARIABLE_INCOME",
             "ARROJADO",
             "Alto",
-            "Pregão B3 (D+2 útil)",
-            "0,10% a.a. gestão ETF",
+            5,
+            "Índice Ibovespa (B3)",
+            "Pregão B3 · Liquidação em D+2 úteis",
+            "D_PLUS_2",
+            2, 0, 0,
+            new BigDecimal("20.00"),
+            "Ordens executadas em horário de pregão B3 (10h–17h) liquidam em D+2 úteis",
+            "0,10% a.a. gestão ETF · Corretagem zero",
             "IR de 15% sobre ganho de capital · Isento de IOF",
+            "ETFs de renda variável possuem alíquota fixa de 15% de IR sobre o lucro líquido na venda (sem isenção de R$ 20 mil).",
             false, false,
             new BigDecimal("0.1650"),
             new BigDecimal("100.00"),
-            "Fundo de índice negociado na B3 que replica a carteira teórica do Ibovespa.",
+            "Exposição diversificada em uma única cota às principais empresas listadas na Bolsa de Valores brasileira.",
             "Rentabilidade exibida refere-se aos últimos 12 meses. Renda variável apresenta oscilações e não possui garantia do FGC.",
             List.of(
                 new AssetCompositionSlice("Bancos & Financeiro", 28, "#1428A0"),
@@ -208,17 +309,25 @@ public class InvestmentService {
         new InvestmentCatalogItem(
             "FII_HGLG11",
             "HGLG11 · Fundo Imobiliário Logística",
-            "Pátria Investimentos / B3",
+            "Pátria Investimentos / Negociado na B3",
+            "Cotas custodiadas na B3 lastreadas em imóveis logísticos (sem FGC)",
             "VARIABLE_INCOME",
             "ARROJADO",
             "Médio-Alto",
-            "Pregão B3 (D+2 útil)",
-            "0,60% a.a. gestão FII",
+            4,
+            "IFIX · Galpões Logísticos AAA",
+            "Pregão B3 · Liquidação em D+2 úteis",
+            "D_PLUS_2",
+            2, 0, 0,
+            new BigDecimal("20.00"),
+            "Vendas em pregão B3 liquidam em conta em D+2 úteis",
+            "0,60% a.a. gestão FII · Corretagem zero",
             "Proventos isentos de IR · 20% IR sobre ganho de capital na venda",
+            "Rendimentos mensais distribuídos são isentos de IR para PF; lucro eventual na venda das cotas tem alíquota de 20%.",
             false, false,
             new BigDecimal("0.1180"),
             new BigDecimal("150.00"),
-            "Fundo imobiliário focado em galpões logísticos de alto padrão com distribuição mensal de rendimentos.",
+            "Fundo imobiliário focado em galpões logísticos de alto padrão com distribuição recorrente de aluguéis.",
             "Dividend yield e rentabilidade referem-se aos últimos 12 meses. Retornos passados não asseguram resultados futuros.",
             List.of(
                 new AssetCompositionSlice("Galpões Logísticos SP/MG", 64, "#1428A0"),
@@ -232,7 +341,7 @@ public class InvestmentService {
         return CATALOG.stream()
             .filter(c -> c.productCode().equalsIgnoreCase(code))
             .findFirst()
-            .orElse(CATALOG.get(1));
+            .orElse(CATALOG.get(0));
     }
 
     public boolean isGoodPayer(UUID accountId) {
@@ -242,7 +351,6 @@ public class InvestmentService {
         return CardInvoice.count("accountId = ?1 and (status = 'OVERDUE_PARTIAL' or status = 'OVERDUE')", accountId) == 0;
     }
 
-    /** Regra interna silenciosa — nunca exposta ao cliente final na UI. */
     public BigDecimal resolveCdbBonusRate(UUID accountId, BigDecimal amount) {
         if (!isGoodPayer(accountId)) return BigDecimal.ZERO;
         if (amount.compareTo(new BigDecimal("10000.00")) >= 0) return new BigDecimal("0.50");
@@ -275,14 +383,27 @@ public class InvestmentService {
         return new BigDecimal("0.150");
     }
 
+    private LocalDate addBusinessDays(LocalDate start, int businessDays) {
+        LocalDate d = start;
+        int added = 0;
+        while (added < businessDays) {
+            d = d.plusDays(1);
+            d = businessDayUtils.adjustToNextBusinessDay(d).effectiveDate();
+            added++;
+        }
+        return d;
+    }
+
     public PositionDetailDTO toPositionDetail(InvestmentPosition p) {
         InvestmentCatalogItem cat = findCatalog(p.productCode);
-        long daysHeld = p.createdAt != null ? Math.max(1, ChronoUnit.DAYS.between(p.createdAt, Instant.now()) + 1) : 1;
+        LocalDate createdDate = p.createdAt != null
+            ? p.createdAt.atZone(ZoneId.systemDefault()).toLocalDate()
+            : LocalDate.now();
+        long daysHeld = Math.max(1, ChronoUnit.DAYS.between(createdDate, LocalDate.now()) + 1);
 
         BigDecimal principal = p.investedAmount != null ? p.investedAmount : BigDecimal.ZERO;
         BigDecimal annualRate = p.annualYieldRate != null ? p.annualYieldRate : cat.annualYieldRate();
 
-        // Rendimento acumulado realista (mínimo 1 dia útil para visualização na carteira)
         double dailyRate = Math.pow(1.0 + annualRate.doubleValue(), 1.0 / 252.0) - 1.0;
         double accruedFactor = Math.pow(1.0 + dailyRate, Math.max(1, daysHeld));
         BigDecimal grossValue = principal.multiply(BigDecimal.valueOf(accruedFactor)).setScale(2, RoundingMode.HALF_UP);
@@ -298,6 +419,38 @@ public class InvestmentService {
         BigDecimal irRate = irRateForDays(daysHeld, cat);
         BigDecimal irAmount = taxableBase.multiply(irRate).setScale(2, RoundingMode.HALF_UP);
         BigDecimal netValue = grossValue.subtract(iofAmount).subtract(irAmount).setScale(2, RoundingMode.HALF_UP);
+
+        // Avaliação das regras reais de resgate
+        LocalDate unlockDate = cat.lockupDays() > 0 ? createdDate.plusDays(cat.lockupDays()) : null;
+        LocalDate maturityDate = cat.maturityMonths() > 0 ? createdDate.plusMonths(cat.maturityMonths()) : null;
+        boolean allowed = true;
+        String blockedReason = null;
+        BigDecimal maxRedeemable = grossValue;
+
+        if ("AT_MATURITY".equals(cat.redemptionRule()) && maturityDate != null && LocalDate.now().isBefore(maturityDate)) {
+            allowed = false;
+            maxRedeemable = BigDecimal.ZERO;
+            blockedReason = "Resgate permitido apenas no vencimento (" + maturityDate.format(BR_DATE) + ").";
+        } else if ("LOCKED_CARENCIA".equals(cat.redemptionRule()) && unlockDate != null && LocalDate.now().isBefore(unlockDate)) {
+            allowed = false;
+            maxRedeemable = BigDecimal.ZERO;
+            blockedReason = "Em período de carência de " + cat.lockupDays() + " dias. Resgate liberado a partir de " + unlockDate.format(BR_DATE) + ".";
+        } else if ("CDB_CREDIT_LIMIT".equals(p.assetClass) && p.linkedCardId != null && p.grantedLimitAmount != null && p.grantedLimitAmount.compareTo(BigDecimal.ZERO) > 0) {
+            Card card = Card.findById(p.linkedCardId);
+            if (card != null) {
+                BigDecimal used = card.usedLimit != null ? card.usedLimit : BigDecimal.ZERO;
+                BigDecimal currentLimit = card.creditLimit != null ? card.creditLimit : BigDecimal.ZERO;
+                BigDecimal reducibleLimit = currentLimit.subtract(used).max(BigDecimal.ZERO);
+                if (reducibleLimit.compareTo(BigDecimal.ZERO) <= 0) {
+                    allowed = false;
+                    maxRedeemable = BigDecimal.ZERO;
+                    blockedReason = "Limite garantido totalmente comprometido na fatura do cartão. Pague a fatura para liberar o resgate.";
+                } else if (reducibleLimit.compareTo(p.grantedLimitAmount) < 0) {
+                    BigDecimal freeRatio = reducibleLimit.divide(p.grantedLimitAmount, 6, RoundingMode.DOWN);
+                    maxRedeemable = grossValue.multiply(freeRatio).setScale(2, RoundingMode.DOWN);
+                }
+            }
+        }
 
         // Séries para gráficos (Diária 15d, Mensal 12m, Anual 5a)
         List<ChartPoint> daily = new ArrayList<>();
@@ -323,7 +476,9 @@ public class InvestmentService {
         }
 
         return new PositionDetailDTO(
-            p.id, p.assetClass, p.productCode, p.productName, cat.issuer(), cat.riskLevel(),
+            p.id, p.assetClass, p.productCode, p.productName, cat.issuer(), cat.guarantee(),
+            cat.riskLevel(), cat.riskScale(), cat.liquidity(), cat.redemptionRule(),
+            allowed, blockedReason, unlockDate, maturityDate, cat.minRedemption(), maxRedeemable,
             cat.adminFee(), cat.taxRegime(), principal, grossValue, grossProfit,
             iofRate.multiply(BigDecimal.valueOf(100)).setScale(0, RoundingMode.HALF_UP), iofAmount,
             irRate.multiply(BigDecimal.valueOf(100)).setScale(1, RoundingMode.HALF_UP), irAmount,
@@ -339,6 +494,9 @@ public class InvestmentService {
 
         List<InvestmentPosition> raw = InvestmentPosition.find("accountId = ?1 order by createdAt desc", accountId).list();
         List<PositionDetailDTO> detailed = raw.stream().map(this::toPositionDetail).toList();
+        List<InvestmentRedemption> pending = InvestmentRedemption.find(
+            "accountId = ?1 and status = 'PENDING_SETTLEMENT' order by requestedAt desc", accountId
+        ).list();
 
         BigDecimal totalInv = BigDecimal.ZERO;
         BigDecimal totalGross = BigDecimal.ZERO;
@@ -360,16 +518,12 @@ public class InvestmentService {
             }
         }
 
-        // Multiplicador disponível silenciosamente para o cliente atual (sem explicar regras internas!)
         BigDecimal baseMultiplier = BigDecimal.ONE.add(resolveCdbBonusRate(accountId, new BigDecimal("1000.00")));
 
         return new PortfolioSummaryDTO(
-            profile,
-            describeProfile(profile),
+            profile, describeProfile(profile),
             totalInv, totalGross, totalNet, fixed, variable, investback, cdbLimit,
-            baseMultiplier,
-            detailed,
-            CATALOG
+            baseMultiplier, detailed, pending, CATALOG
         );
     }
 
@@ -397,11 +551,7 @@ public class InvestmentService {
         acc.persist();
 
         new AuditLog(accountId, "INVESTOR_PROFILE_UPDATED", "Perfil: " + profile + " | Pontuação: " + totalScore).persist();
-        return Map.of(
-            "investorProfile", profile,
-            "description", describeProfile(profile),
-            "message", "Perfil de investidor atualizado para " + profile + "."
-        );
+        return Map.of("investorProfile", profile, "description", describeProfile(profile), "message", "Perfil atualizado para " + profile + ".");
     }
 
     @Transactional
@@ -506,8 +656,20 @@ public class InvestmentService {
         return pos;
     }
 
+    /**
+     * Resgate parcial ou total de UMA posição específica, validando regras reais de liquidez:
+     * - DAILY_D0: crédito líquido imediato em conta
+     * - D_PLUS_1 / D_PLUS_2: cria ordem em liquidação com data útil prevista (InvestmentRedemption)
+     * - LOCKED_CARENCIA / AT_MATURITY: bloqueia antes da data liberada
+     */
     @Transactional
-    public Map<String, Object> redeem(UUID accountId, UUID positionId, String password, String stoken) {
+    public Map<String, Object> redeem(
+        UUID accountId,
+        UUID positionId,
+        BigDecimal requestedGrossAmount,
+        String password,
+        String stoken
+    ) {
         stokenService.requirePasswordAndSToken(accountId, password, stoken);
 
         InvestmentPosition pos = InvestmentPosition.findById(positionId);
@@ -515,47 +677,156 @@ public class InvestmentService {
             throw new IllegalArgumentException("Investimento não encontrado.");
         }
 
-        if ("CDB_CREDIT_LIMIT".equals(pos.assetClass) && pos.linkedCardId != null) {
+        PositionDetailDTO detail = toPositionDetail(pos);
+        InvestmentCatalogItem cat = findCatalog(pos.productCode);
+
+        if (!detail.redemptionAllowed()) {
+            throw new IllegalArgumentException(
+                detail.redemptionBlockedReason() != null
+                    ? detail.redemptionBlockedReason()
+                    : "Resgate indisponível para este título no momento."
+            );
+        }
+
+        BigDecimal grossTotal = detail.grossValue();
+        BigDecimal maxAllowed = detail.maxRedeemableAmount();
+        BigDecimal grossToRedeem = (requestedGrossAmount == null)
+            ? maxAllowed
+            : requestedGrossAmount.setScale(2, RoundingMode.HALF_UP);
+
+        if (grossToRedeem.compareTo(BigDecimal.ZERO) <= 0 || grossToRedeem.compareTo(maxAllowed) > 0) {
+            throw new IllegalArgumentException("Informe um valor de resgate entre R$ 1,00 e R$ " + maxAllowed + ".");
+        }
+        boolean isFullRedemption = grossTotal.subtract(grossToRedeem).compareTo(new BigDecimal("0.01")) <= 0;
+        if (!isFullRedemption && grossToRedeem.compareTo(cat.minRedemption()) < 0) {
+            throw new IllegalArgumentException("O resgate parcial mínimo para este produto é R$ " + cat.minRedemption() + ".");
+        }
+
+        BigDecimal ratio = isFullRedemption
+            ? BigDecimal.ONE
+            : grossToRedeem.divide(grossTotal, 8, RoundingMode.HALF_UP);
+
+        BigDecimal iofSlice = detail.iofAmount().multiply(ratio).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal irSlice = detail.irAmount().multiply(ratio).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal netSlice = grossToRedeem.subtract(iofSlice).subtract(irSlice).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+
+        // Ajuste proporcional do limite do cartão para CDB Mais Limite
+        if ("CDB_CREDIT_LIMIT".equals(pos.assetClass) && pos.linkedCardId != null && pos.grantedLimitAmount != null) {
             Card card = Card.findById(pos.linkedCardId);
             if (card != null) {
+                BigDecimal limitToRemove = isFullRedemption
+                    ? pos.grantedLimitAmount
+                    : pos.grantedLimitAmount.multiply(ratio).setScale(2, RoundingMode.HALF_UP);
                 BigDecimal used = card.usedLimit != null ? card.usedLimit : BigDecimal.ZERO;
-                BigDecimal newLimit = card.creditLimit.subtract(pos.grantedLimitAmount).max(BigDecimal.ZERO);
+                BigDecimal newLimit = card.creditLimit.subtract(limitToRemove).max(BigDecimal.ZERO);
                 if (newLimit.compareTo(used) < 0) {
                     throw new IllegalArgumentException(
-                        "Este CDB está garantindo parte do limite utilizado no cartão. Pague a fatura antes de resgatar."
+                        "Este valor de resgate ultrapassa a parcela livre no cartão. Pague a fatura ou reduza o valor."
                     );
                 }
                 card.creditLimit = newLimit;
                 card.preApprovedLimit = card.preApprovedLimit != null
-                    ? card.preApprovedLimit.subtract(pos.grantedLimitAmount).max(newLimit)
+                    ? card.preApprovedLimit.subtract(limitToRemove).max(newLimit)
                     : newLimit;
                 card.persist();
+                pos.grantedLimitAmount = pos.grantedLimitAmount.subtract(limitToRemove).max(BigDecimal.ZERO);
             }
         }
 
-        PositionDetailDTO detail = toPositionDetail(pos);
+        // Atualiza ou encerra SOMENTE a posição selecionada
+        if (isFullRedemption) {
+            pos.delete();
+        } else {
+            BigDecimal principalSlice = pos.investedAmount.multiply(ratio).setScale(2, RoundingMode.HALF_UP);
+            pos.investedAmount = pos.investedAmount.subtract(principalSlice).max(BigDecimal.ZERO);
+            pos.currentValue = grossTotal.subtract(grossToRedeem).max(BigDecimal.ZERO);
+            pos.updatedAt = Instant.now();
+            pos.persist();
+        }
+
         Account account = Account.findById(accountId);
         if (account == null) throw new IllegalArgumentException("Conta não encontrada.");
 
-        BigDecimal netRedeemed = detail.netValue();
-        account.balance = account.balance.add(netRedeemed);
+        // Se liquidez D+1 ou D+2: agenda liquidação na data útil prevista
+        if (cat.settlementDays() > 0) {
+            LocalDate settleDate = addBusinessDays(LocalDate.now(), cat.settlementDays());
+            InvestmentRedemption order = new InvestmentRedemption();
+            order.accountId = accountId;
+            order.positionId = isFullRedemption ? null : pos.id;
+            order.productCode = pos.productCode;
+            order.productName = pos.productName;
+            order.grossAmount = grossToRedeem;
+            order.iofAmount = iofSlice;
+            order.irAmount = irSlice;
+            order.netAmount = netSlice;
+            order.liquidityLabel = "D+" + cat.settlementDays() + " útil";
+            order.expectedSettlementDate = settleDate;
+            order.status = "PENDING_SETTLEMENT";
+            order.persist();
+
+            new AuditLog(accountId, "INVESTMENT_REDEMPTION_SCHEDULED",
+                pos.productCode + " | Líquido R$ " + netSlice + " | Liquidação " + settleDate.format(BR_DATE)).persist();
+
+            return Map.of(
+                "immediate", false,
+                "partial", !isFullRedemption,
+                "grossRedeemed", grossToRedeem,
+                "redeemedAmount", netSlice,
+                "iofAmount", iofSlice,
+                "irAmount", irSlice,
+                "expectedSettlementDate", settleDate.toString(),
+                "message", "Resgate " + (isFullRedemption ? "total" : "parcial") + " solicitado! Valor líquido estimado de R$ "
+                    + netSlice + " será creditado em conta em " + settleDate.format(BR_DATE) + " (D+" + cat.settlementDays() + " útil)."
+            );
+        }
+
+        // Liquidez Diária (D+0): credita imediatamente na conta
+        account.balance = account.balance.add(netSlice);
         account.persist();
 
-        Transaction tx = new Transaction(accountId, netRedeemed, "CREDIT", "REDM-" + UUID.randomUUID());
+        Transaction tx = new Transaction(accountId, netSlice, "CREDIT", "REDM-" + UUID.randomUUID());
         tx.status = "COMPLETED";
-        tx.infoPagador = "Resgate líquido · " + pos.productName
-            + " (IOF: R$ " + detail.iofAmount() + " · IR: R$ " + detail.irAmount() + ")";
+        tx.infoPagador = "Resgate " + (isFullRedemption ? "total" : "parcial") + " · " + pos.productName
+            + " (IOF: R$ " + iofSlice + " · IR: R$ " + irSlice + ")";
         tx.persist();
 
-        new AuditLog(accountId, "INVESTMENT_REDEEMED", pos.productCode + " | Líquido R$ " + netRedeemed).persist();
-        pos.delete();
+        new AuditLog(accountId, "INVESTMENT_REDEEMED", pos.productCode + " | Líquido R$ " + netSlice).persist();
 
         return Map.of(
-            "redeemedAmount", netRedeemed,
-            "iofAmount", detail.iofAmount(),
-            "irAmount", detail.irAmount(),
+            "immediate", true,
+            "partial", !isFullRedemption,
+            "grossRedeemed", grossToRedeem,
+            "redeemedAmount", netSlice,
+            "iofAmount", iofSlice,
+            "irAmount", irSlice,
             "newBalance", account.balance,
-            "message", "Resgate líquido de R$ " + netRedeemed + " creditado em sua conta."
+            "message", "Resgate " + (isFullRedemption ? "total" : "parcial") + " concluído! R$ " + netSlice + " creditados na sua conta."
         );
+    }
+
+    /** Backoffice: liquida manualmente um resgate D+1/D+2 pendente para testes. */
+    @Transactional
+    public Map<String, Object> sandboxSettleRedemption(UUID accountId, UUID redemptionId) {
+        InvestmentRedemption order = InvestmentRedemption.findById(redemptionId);
+        if (order == null || !order.accountId.equals(accountId) || !"PENDING_SETTLEMENT".equals(order.status)) {
+            throw new IllegalArgumentException("Resgate pendente não encontrado.");
+        }
+        Account acc = Account.findById(accountId);
+        if (acc == null) throw new IllegalArgumentException("Conta não encontrada.");
+
+        acc.balance = acc.balance.add(order.netAmount);
+        acc.persist();
+
+        order.status = "SETTLED";
+        order.settledAt = Instant.now();
+        order.persist();
+
+        Transaction tx = new Transaction(accountId, order.netAmount, "CREDIT", "RSET-" + UUID.randomUUID());
+        tx.status = "COMPLETED";
+        tx.infoPagador = "Liquidação de resgate (" + order.liquidityLabel + ") · " + order.productName;
+        tx.persist();
+
+        new AuditLog(accountId, "INVESTMENT_REDEMPTION_SETTLED", order.productCode + " | R$ " + order.netAmount).persist();
+        return Map.of("message", "Resgate de R$ " + order.netAmount + " liquidado e creditado na conta.", "newBalance", acc.balance);
     }
 }

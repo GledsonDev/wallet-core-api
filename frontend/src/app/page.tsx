@@ -291,13 +291,13 @@ export default function HomePage() {
           )}
 
           {/* CONTA CORRENTE */}
-          <section className="samsung-card p-6 lg:p-7">
+          <section className="samsung-card sw-card-enter sw-stagger-1 p-6 lg:p-7">
             <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
               <div className="space-y-1.5">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-(--sw-text-muted)">
                   Saldo em conta
                 </p>
-                <p className="text-[36px] font-extrabold tracking-tight text-(--sw-text) tabular-nums">
+                <p className={`text-[36px] font-extrabold tracking-tight tabular-nums ${Number(data.balance) < 0 ? 'text-(--sw-danger)' : 'text-(--sw-text)'}`}>
                   {show(data.balance)}
                 </p>
                 <div className="flex flex-wrap items-center gap-3 text-[12px] text-(--sw-text-secondary) tabular-nums pt-1">
@@ -349,7 +349,7 @@ export default function HomePage() {
           {/* GRID 12 COLUNAS: CARTÕES BANCO SAMSUNG + INVESTIMENTOS (COM GRÁFICO E CARROSSEL) */}
           <section className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
             {/* COLUNA ESQUERDA (7 cols): CARTÕES BANCO SAMSUNG (SEM EXTERNOS) */}
-            <div className="xl:col-span-7 samsung-card p-6 space-y-5">
+            <div className="xl:col-span-7 samsung-card sw-card-enter sw-stagger-2 p-6 space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <CreditCard size={19} className="text-(--sw-blue)" />
@@ -391,8 +391,9 @@ export default function HomePage() {
               {activeCard ? (
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
                   <Link
+                    key={activeCard.id}
                     href={`/cards/${activeCard.id}`}
-                    className={`md:col-span-6 rounded-2xl p-5 text-white flex flex-col justify-between min-h-44 sw-card-lift ${cardGradient(activeCard)}`}
+                    className={`md:col-span-6 rounded-2xl p-5 text-white flex flex-col justify-between min-h-44 sw-card-lift sw-card-enter ${cardGradient(activeCard)}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <SamsungLogo variant="white" className="h-3 w-auto" />
@@ -457,7 +458,7 @@ export default function HomePage() {
                       </div>
                       <div className="h-2.5 rounded-full bg-(--sw-surface-muted) overflow-hidden">
                         <div
-                          className={`h-full rounded-full ${activeCard.availableLimit < 0 ? 'bg-(--sw-danger)' : 'bg-(--sw-blue)'}`}
+                          className={`h-full rounded-full sw-bar-grow ${activeCard.availableLimit < 0 ? 'bg-(--sw-danger)' : 'bg-(--sw-blue)'}`}
                           style={{
                             width: `${activeCard.creditLimit > 0 ? Math.min(100, Math.round((activeCard.usedLimit / activeCard.creditLimit) * 100)) : 0}%`,
                           }}
@@ -516,7 +517,7 @@ export default function HomePage() {
             {/* COLUNA DIREITA (5 cols): INVESTIMENTOS COM GRÁFICO + CARROSSEL + CRÉDITO + SEGUROS */}
             <div className="xl:col-span-5 space-y-5">
               {/* INVESTIMENTOS COM GRÁFICO E SELETOR RÁPIDO */}
-              <div className="samsung-card p-6 space-y-4">
+              <div className="samsung-card sw-card-enter sw-stagger-3 p-6 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <Link href="/investments" className="inline-flex items-center gap-2 text-[15px] font-bold text-(--sw-text) hover:text-(--sw-blue)">
                     <TrendingUp size={18} className="text-(--sw-blue)" /> Investimentos ({invList.length})

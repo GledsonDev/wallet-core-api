@@ -6,6 +6,7 @@ import com.wallet.infrastructure.calendar.BrazilianBusinessDayUtils;
 import com.wallet.infrastructure.calendar.BrazilianBusinessDayUtils.AdjustedDueDate;
 import com.wallet.infrastructure.security.SecurityTokenService;
 import com.wallet.modules.investments.InvestmentService;
+import com.wallet.modules.statement.StatementExtrasController;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -517,10 +518,11 @@ public class CardBillingService {
             BigDecimal moraAmt = (rec != null && rec.lateInterestCharged != null) ? rec.lateInterestCharged : BigDecimal.ZERO;
             BigDecimal iofAmt = (rec != null && rec.iofCharged != null) ? rec.iofCharged : BigDecimal.ZERO;
 
-            BigDecimal totalCharges = interestAmt.add(fineAmt).add(moraAmt).add(iofAmt);
-            BigDecimal remaining = monthSum.add(totalCharges).subtract(paidAmt).max(BigDecimal.ZERO);
-            BigDecimal minPay = monthSum.multiply(MINIMUM_PAYMENT_RATE).setScale(2, RoundingMode.CEILING)
-                .subtract(paidAmt).max(BigDecimal.ZERO).min(remaining);
+            BigDecimal remaining = monthSum.subtract(paidAmt);
+            BigDecimal positiveRem = remaining.max(BigDecimal.ZERO);
+            BigDecimal positiveSum = monthSum.max(BigDecimal.ZERO);
+            BigDecimal minPay = positiveSum.multiply(MINIMUM_PAYMENT_RATE).setScale(2, RoundingMode.CEILING)
+                .subtract(paidAmt).max(BigDecimal.ZERO).min(positiveRem);
 
             AdjustedDueDate adj = businessDayUtils.adjustToNextBusinessDay(nominalDueDateFor(ym, dueDay));
             LocalDate effectiveDue = (rec != null && rec.dueDate != null) ? rec.dueDate : adj.effectiveDate();
@@ -530,8 +532,8 @@ public class CardBillingService {
             boolean pastDue = LocalDate.now().isAfter(effectiveDue)
                 || (rec != null && ("OVERDUE".equalsIgnoreCase(rec.status) || "OVERDUE_PARTIAL".equalsIgnoreCase(rec.status)));
 
-            String pixCode = buildInvoicePixCopyPaste(billingCard, monthKey, remaining);
-            String[] boleto = buildBoletoData(billingCard, monthKey, effectiveDue, remaining);
+            String pixCode = buildInvoicePixCopyPaste(billingCard, monthKey, positiveRem);
+            String[] boleto = buildBoletoData(billingCard, monthKey, effectiveDue, positiveRem);
 
             if (rec != null && "PAID".equalsIgnoreCase(rec.status)) {
                 paidTotal = paidTotal.add(paidAmt);
@@ -666,18 +668,19 @@ public class CardBillingService {
         BigDecimal alreadyIof = (existing != null && existing.iofCharged != null) ? existing.iofCharged : BigDecimal.ZERO;
         BigDecimal totalAlreadyCharges = alreadyInt.add(alreadyFine).add(alreadyMora).add(alreadyIof);
 
-        BigDecimal currentBalance = billed.add(totalAlreadyCharges).subtract(alreadyPaid).max(BigDecimal.ZERO);
+        BigDecimal currentBalance = billed.subtract(alreadyPaid).max(BigDecimal.ZERO);
         BigDecimal payAmount = (requestedAmount == null) ? currentBalance : requestedAmount.setScale(2, RoundingMode.HALF_UP);
 
-        if (payAmount.compareTo(BigDecimal.ZERO) <= 0 || payAmount.compareTo(currentBalance) > 0) {
-            throw new IllegalArgumentException("Informe um valor entre R$ 0,01 e R$ " + currentBalance + ".");
+        if (payAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Informe um valor maior que R$ 0,00.");
         }
+        BigDecimal overpayment = payAmount.subtract(currentBalance).max(BigDecimal.ZERO);
 
         // Uso automático do Cheque Especial se ativo e saldo em conta insuficiente
         BigDecimal overdraftUsedNow = debitWithAutomaticOverdraft(account, payAmount);
 
         BigDecimal used = card.usedLimit != null ? card.usedLimit : BigDecimal.ZERO;
-        card.usedLimit = used.subtract(payAmount).max(BigDecimal.ZERO);
+        card.usedLimit = used.subtract(payAmount);
         card.persist();
 
         YearMonth ym = YearMonth.parse(referenceMonth);
@@ -758,6 +761,41 @@ public class CardBillingService {
                     }
                 }
             }
+            if (overpayment.compareTo(BigDecimal.ZERO) > 0) {
+                YearMonth nextYm = ym.plusMonths(1);
+                CardInstallment creditEntry = new CardInstallment();
+                creditEntry.accountId = accountId;
+                creditEntry.cardId = cardId;
+                creditEntry.purchaseId = UUID.randomUUID();
+                creditEntry.cardLast4 = extractLast4(card.cardNumberMasked);
+                creditEntry.cardLabel = "Crédito em Fatura";
+                creditEntry.merchantName = "Crédito por pagamento a maior (Ref. " + referenceMonth + ")";
+                creditEntry.category = "CREDITO_FATURA";
+                creditEntry.channel = "ONLINE";
+                creditEntry.installmentNumber = 1;
+                creditEntry.totalInstallments = 1;
+                creditEntry.amount = overpayment.negate();
+                creditEntry.pointsEarned = 0;
+                creditEntry.invoiceMonth = nextYm.toString();
+                creditEntry.paid = false;
+                creditEntry.createdAt = Instant.now();
+                creditEntry.persist();
+            }
+        }
+
+        String nextMonthKey = ym.plusMonths(1).toString();
+        String last4Card = extractLast4(card.cardNumberMasked);
+        if (projectedInterest.compareTo(BigDecimal.ZERO) > 0) {
+            postNextInvoiceCharge(accountId, cardId, last4Card, nextMonthKey, "Juros do rotativo (Ref. " + referenceMonth + ")", projectedInterest);
+        }
+        if (projectedFine.compareTo(BigDecimal.ZERO) > 0) {
+            postNextInvoiceCharge(accountId, cardId, last4Card, nextMonthKey, "Multa por atraso 2% (Ref. " + referenceMonth + ")", projectedFine);
+        }
+        if (projectedMora.compareTo(BigDecimal.ZERO) > 0) {
+            postNextInvoiceCharge(accountId, cardId, last4Card, nextMonthKey, "Juros de mora 1% a.m. (Ref. " + referenceMonth + ")", projectedMora);
+        }
+        if (projectedIof.compareTo(BigDecimal.ZERO) > 0) {
+            postNextInvoiceCharge(accountId, cardId, last4Card, nextMonthKey, "IOF financiamento fatura (Ref. " + referenceMonth + ")", projectedIof);
         }
 
         String idemp = "INV-" + cardId.toString().substring(0, 8) + "-" + referenceMonth + "-" + UUID.randomUUID().toString().substring(0, 6);
@@ -765,8 +803,7 @@ public class CardBillingService {
         tx.status = "COMPLETED";
         tx.infoPagador = "Pagamento de Fatura de Cartão de Crédito · 999 - Banco Samsung Brasil S.A. · "
             + card.brand + " " + card.tier + " (Final " + extractLast4(card.cardNumberMasked) + ") · Ref. " + referenceMonth
-            + " · Modalidade: " + mode
-            + (overdraftUsedNow.compareTo(BigDecimal.ZERO) > 0 ? " (Cheque Especial automático: R$ " + overdraftUsedNow + ")" : "");
+            + " · Modalidade: " + mode;
         tx.persist();
 
         CardInvoice inv = existing != null ? existing : new CardInvoice();
@@ -795,7 +832,9 @@ public class CardBillingService {
 
         String msg;
         if (remaining.compareTo(BigDecimal.ZERO) == 0) {
-            msg = "Fatura quitada com sucesso! Limite liberado.";
+            msg = overpayment.compareTo(BigDecimal.ZERO) > 0
+                ? "Fatura quitada! O excedente de R$ " + overpayment + " foi lançado como crédito negativo na próxima fatura."
+                : "Fatura quitada com sucesso! Limite liberado.";
         } else if ("PARTIAL_ADVANCE".equals(mode)) {
             msg = "Antecipação de R$ " + payAmount + " abatida da fatura aberta sem encargos. Restam R$ " + remaining + ".";
         } else if ("PARTIAL_BEFORE_DUE".equals(mode)) {
@@ -820,16 +859,38 @@ public class CardBillingService {
         );
     }
 
+    private void postNextInvoiceCharge(UUID accountId, UUID cardId, String last4, String nextMonthKey, String label, BigDecimal amount) {
+        CardInstallment charge = new CardInstallment();
+        charge.accountId = accountId;
+        charge.cardId = cardId;
+        charge.purchaseId = UUID.randomUUID();
+        charge.cardLast4 = last4;
+        charge.cardLabel = "Encargos da Fatura";
+        charge.merchantName = label;
+        charge.category = "ENCARGOS";
+        charge.channel = "ONLINE";
+        charge.installmentNumber = 1;
+        charge.totalInstallments = 1;
+        charge.amount = amount;
+        charge.pointsEarned = 0;
+        charge.invoiceMonth = nextMonthKey;
+        charge.paid = false;
+        charge.createdAt = Instant.now();
+        charge.persist();
+    }
+
     private BigDecimal debitWithAutomaticOverdraft(Account account, BigDecimal amount) {
-        if (account.balance.compareTo(amount) >= 0) {
-            account.balance = account.balance.subtract(amount);
+        BigDecimal bal = StatementExtrasController.normalizeAccountOverdraftBalance(account);
+        if (bal.compareTo(amount) >= 0) {
+            account.balance = bal.subtract(amount);
+            account.overdraftUsed = BigDecimal.ZERO;
             account.persist();
             return BigDecimal.ZERO;
         }
-        BigDecimal shortfall = amount.subtract(account.balance.max(BigDecimal.ZERO));
+        BigDecimal shortfall = amount.subtract(bal.max(BigDecimal.ZERO));
         boolean enabled = Boolean.TRUE.equals(account.overdraftEnabled);
         BigDecimal odLimit = account.overdraftLimit != null ? account.overdraftLimit : BigDecimal.ZERO;
-        BigDecimal odUsed = account.overdraftUsed != null ? account.overdraftUsed : BigDecimal.ZERO;
+        BigDecimal odUsed = bal.compareTo(BigDecimal.ZERO) < 0 ? bal.negate() : BigDecimal.ZERO;
         BigDecimal odAvail = enabled ? odLimit.subtract(odUsed).max(BigDecimal.ZERO) : BigDecimal.ZERO;
 
         if (!enabled || shortfall.compareTo(odAvail) > 0) {
@@ -838,9 +899,10 @@ public class CardBillingService {
                     + (enabled ? " (mesmo somando R$ " + odAvail + " de Cheque Especial disponível)." : ".")
             );
         }
-        account.balance = BigDecimal.ZERO;
-        account.overdraftUsed = odUsed.add(shortfall);
+        account.balance = bal.subtract(amount);
+        account.overdraftUsed = account.balance.compareTo(BigDecimal.ZERO) < 0 ? account.balance.negate() : BigDecimal.ZERO;
         account.persist();
+        StatementExtrasController.touchOverdraftUsage(account.id, account.balance);
         new AuditLog(account.id, "OVERDRAFT_AUTO_USED", "Uso automático de R$ " + shortfall + " no pagamento de fatura").persist();
         return shortfall;
     }

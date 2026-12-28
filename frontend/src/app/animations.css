@@ -1,0 +1,404 @@
+/* ============================================================================
+   SAMSUNG FLUID DESIGN (LIQUID GLASS · ONE UI)
+   Modo Claro: Glass fosco luminoso sobre malha Azul Gelo / Samsung Sky (mantido)
+   Modo Escuro: Preto OLED / Obsidiana com resquícios sutis de azul-marinho Samsung
+   ============================================================================ */
+
+:root {
+  --sw-fluid-bg-light:
+    radial-gradient(920px 560px at 8% -6%, rgba(0, 114, 222, 0.22), transparent 58%),
+    radial-gradient(840px 520px at 94% 8%, rgba(0, 169, 224, 0.2), transparent 55%),
+    radial-gradient(760px 540px at 52% 96%, rgba(20, 40, 160, 0.14), transparent 58%),
+    linear-gradient(160deg, #dbe8fb 0%, #e7f0fd 48%, #d7e6f9 100%);
+
+  --sw-fluid-bg-dark:
+    radial-gradient(980px 520px at 12% -12%, rgba(16, 40, 108, 0.17), transparent 56%),
+    radial-gradient(820px 480px at 90% 105%, rgba(12, 30, 82, 0.13), transparent 55%),
+    linear-gradient(180deg, #000000 0%, #03050a 52%, #000000 100%);
+}
+
+/* MODO CLARO: Contraste nítido + glass perceptível */
+html:not(.dark) {
+  --sw-text: #0a162b;
+  --sw-text-secondary: #304568;
+  --sw-text-muted: #52688c;
+  --sw-surface: rgba(255, 255, 255, 0.58);
+  --sw-surface-muted: rgba(20, 40, 160, 0.065);
+  --sw-surface-hover: rgba(20, 40, 160, 0.11);
+  --sw-border: rgba(20, 56, 138, 0.13);
+  --sw-border-strong: rgba(20, 56, 138, 0.26);
+}
+
+html:not(.dark) body {
+  background: var(--sw-fluid-bg-light) !important;
+  background-attachment: fixed !important;
+}
+
+/* MODO ESCURO: Preto OLED + Obsidiana fumê com leve toque azul-escuro Samsung */
+html.dark {
+  --sw-surface: rgba(14, 17, 24, 0.8);
+  --sw-surface-muted: rgba(255, 255, 255, 0.045);
+  --sw-surface-hover: rgba(255, 255, 255, 0.085);
+  --sw-border: rgba(255, 255, 255, 0.085);
+  --sw-border-strong: rgba(255, 255, 255, 0.16);
+}
+
+html.dark body {
+  background: var(--sw-fluid-bg-dark) !important;
+  background-attachment: fixed !important;
+}
+
+/* Cards Fluid Liquid Glass — Modo Claro (mantido intacto) */
+.samsung-card {
+  border-radius: 26px !important;
+  background: linear-gradient(
+    150deg,
+    rgba(255, 255, 255, 0.68) 0%,
+    rgba(244, 249, 255, 0.48) 100%
+  ) !important;
+  backdrop-filter: blur(26px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(185%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(20, 68, 180, 0.06),
+    0 14px 36px -14px rgba(15, 42, 110, 0.18),
+    0 2px 10px -2px rgba(15, 42, 110, 0.06) !important;
+}
+
+/* Cards Fluid Liquid Glass — Modo Escuro (Vidro fumê obsidiana com resquício azul-marinho) */
+html.dark .samsung-card {
+  background: linear-gradient(
+    160deg,
+    rgba(18, 22, 32, 0.78) 0%,
+    rgba(9, 11, 16, 0.9) 100%
+  ) !important;
+  backdrop-filter: blur(22px) saturate(135%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(135%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(210, 224, 255, 0.11),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.02),
+    0 20px 44px -18px rgba(0, 0, 0, 0.88) !important;
+}
+
+
+/* ============================================================================
+   POPUPS & MODAIS FLUID GLASS — Menos transparência e refração mais densa
+   Evita poluição visual do fundo mantendo o acabamento de vidro One UI
+   ============================================================================ */
+div.fixed.inset-0.z-50 {
+  background: rgba(8, 15, 32, 0.42) !important;
+  backdrop-filter: blur(10px) saturate(125%) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(125%) !important;
+}
+
+html.dark div.fixed.inset-0.z-50 {
+  background: rgba(0, 2, 8, 0.64) !important;
+  backdrop-filter: blur(12px) saturate(120%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(120%) !important;
+}
+
+.samsung-card.sw-modal-in {
+  background: linear-gradient(
+    158deg,
+    rgba(252, 254, 255, 0.92) 0%,
+    rgba(242, 247, 255, 0.88) 100%
+  ) !important;
+  backdrop-filter: blur(34px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(34px) saturate(165%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.95) !important;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    0 24px 60px -16px rgba(10, 28, 74, 0.28),
+    0 4px 16px -4px rgba(10, 28, 74, 0.1) !important;
+}
+
+html.dark .samsung-card.sw-modal-in {
+  background: linear-gradient(
+    160deg,
+    rgba(19, 24, 35, 0.93) 0%,
+    rgba(10, 13, 20, 0.96) 100%
+  ) !important;
+  backdrop-filter: blur(34px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(34px) saturate(145%) !important;
+  border: 1px solid rgba(210, 224, 255, 0.16) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(210, 224, 255, 0.18),
+    0 26px 64px -16px rgba(0, 0, 0, 0.92) !important;
+}
+
+/* Header & Footer Fluid Glass */
+.fluid-glass {
+  background: rgba(235, 244, 255, 0.56) !important;
+  backdrop-filter: blur(26px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(185%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    inset 0 -1px 0 rgba(20, 56, 138, 0.09);
+}
+
+html.dark .fluid-glass {
+  background: rgba(4, 6, 10, 0.78) !important;
+  backdrop-filter: blur(24px) saturate(130%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(130%) !important;
+  box-shadow:
+    inset 0 -1px 0 rgba(255, 255, 255, 0.075);
+}
+
+/* Cápsula de navegação flutuante Fluid Glass */
+.sw-fluid-pill {
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.54);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 6px 20px -8px rgba(15, 42, 110, 0.16);
+}
+
+html.dark .sw-fluid-pill {
+  background: rgba(16, 19, 27, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.095);
+  box-shadow:
+    inset 0 1px 0 rgba(210, 224, 255, 0.1),
+    0 10px 26px -12px rgba(0, 0, 0, 0.82);
+}
+
+/* Abas pílula translúcidas */
+.samsung-btn-tab {
+  border-radius: 9999px !important;
+  background: rgba(255, 255, 255, 0.52) !important;
+  border: 1px solid rgba(255, 255, 255, 0.82) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+html.dark .samsung-btn-tab {
+  background: rgba(16, 19, 27, 0.72) !important;
+  border: 1px solid rgba(255, 255, 255, 0.085) !important;
+}
+
+.samsung-btn-tab-active {
+  border-radius: 9999px !important;
+  background: linear-gradient(135deg, #1428a0 0%, #0072de 100%) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 6px 18px -6px rgba(20, 40, 160, 0.45) !important;
+}
+
+html.dark .samsung-btn-tab-active {
+  background: linear-gradient(135deg, rgba(22, 42, 92, 0.92) 0%, rgba(16, 30, 66, 0.94) 100%) !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(147, 178, 240, 0.24) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(210, 224, 255, 0.16),
+    0 8px 20px -8px rgba(0, 0, 0, 0.75) !important;
+}
+
+/* Inputs translúcidos com foco discreto */
+.sw-input {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+html:not(.dark) .sw-input {
+  background: rgba(255, 255, 255, 0.72) !important;
+  border-color: rgba(20, 56, 138, 0.16) !important;
+}
+
+html:not(.dark) .sw-input:focus {
+  background: rgba(255, 255, 255, 0.92) !important;
+  border-color: #0072de !important;
+  box-shadow: 0 0 0 3px rgba(0, 114, 222, 0.16) !important;
+}
+
+html.dark .sw-input {
+  background: rgba(8, 10, 15, 0.82) !important;
+  border-color: rgba(255, 255, 255, 0.11) !important;
+}
+
+html.dark .sw-input:focus {
+  border-color: rgba(59, 115, 220, 0.65) !important;
+  box-shadow: 0 0 0 3px rgba(20, 40, 160, 0.25) !important;
+}
+
+/* Barra deslizante limpa com preenchimento azul Samsung contínuo */
+input[type='range'].sw-slider {
+  -webkit-appearance: auto !important;
+  appearance: auto !important;
+  width: 100%;
+  height: 8px;
+  border-radius: 9999px;
+  background: transparent !important;
+  accent-color: var(--sw-blue);
+  cursor: pointer;
+}
+
+/* Animações suaves One UI — backwards para nunca prender modais position: fixed */
+@keyframes swPageReveal {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes swCardEnter {
+  0% { opacity: 0; transform: translateY(14px) scale(0.985); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes swChartDraw {
+  0% { stroke-dashoffset: 1400; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes swChartAreaFade {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes swBarGrow {
+  0% { transform: scaleX(0); opacity: 0.4; }
+  100% { transform: scaleX(1); opacity: 1; }
+}
+
+@keyframes swSuccessPop {
+  0% { opacity: 0; transform: scale(0.92) translateY(10px); }
+  65% { opacity: 1; transform: scale(1.015) translateY(-2px); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes swCheckDraw {
+  0% { stroke-dashoffset: 48; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes swPulseRing {
+  0% { transform: scale(0.85); opacity: 0.55; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+
+.sw-fade-in,
+.sw-page-enter {
+  animation: swPageReveal 0.36s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.sw-card-enter {
+  animation: swCardEnter 0.42s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.sw-stagger-1 { animation-delay: 40ms; }
+.sw-stagger-2 { animation-delay: 85ms; }
+.sw-stagger-3 { animation-delay: 130ms; }
+.sw-stagger-4 { animation-delay: 175ms; }
+.sw-stagger-5 { animation-delay: 220ms; }
+.sw-stagger-6 { animation-delay: 265ms; }
+
+.sw-chart-line {
+  stroke-dasharray: 1400;
+  stroke-dashoffset: 0;
+  animation: swChartDraw 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sw-chart-area {
+  animation: swChartAreaFade 0.6s ease-out 0.12s both;
+}
+
+.sw-bar-grow {
+  transform-origin: left center;
+  animation: swBarGrow 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sw-pop-in {
+  animation: swSuccessPop 0.48s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.sw-check-draw {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 0;
+  animation: swCheckDraw 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+
+.sw-pulse-ring {
+  animation: swPulseRing 1.4s cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  /* Força paleta clara de alto contraste na folha mesmo com o site em Modo Escuro */
+  html,
+  html.dark,
+  :root {
+    color-scheme: light !important;
+    --sw-text: #0f172a !important;
+    --sw-text-secondary: #334155 !important;
+    --sw-text-muted: #64748b !important;
+    --sw-surface: #ffffff !important;
+    --sw-surface-muted: #f4f6fb !important;
+    --sw-surface-hover: #eef2f8 !important;
+    --sw-border: #cbd5e1 !important;
+    --sw-border-strong: #94a3b8 !important;
+    --sw-blue: #1428a0 !important;
+    --sw-blue-soft: #e8eefc !important;
+    --sw-success: #047857 !important;
+    --sw-success-bg: #dcfce7 !important;
+    --sw-danger: #b91c1c !important;
+    --sw-danger-bg: #fee2e2 !important;
+    --sw-warning: #b45309 !important;
+    --sw-warning-bg: #fef3c7 !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  html,
+  html.dark,
+  body,
+  html.dark body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .samsung-card,
+  html.dark .samsung-card,
+  .print-sheet {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 16px !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sw-fade-in,
+  .sw-page-enter,
+  .sw-card-enter,
+  .sw-chart-line,
+  .sw-chart-area,
+  .sw-bar-grow,
+  .sw-pop-in,
+  .sw-check-draw,
+  .sw-pulse-ring {
+    animation: none !important;
+    transition: none !important;
+  }
+}

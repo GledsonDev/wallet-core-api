@@ -2,41 +2,49 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Clock, LogOut } from 'lucide-react';
+import { Clock, LogOut, RefreshCw } from 'lucide-react';
 import { api } from '@/lib/api';
 
-const TIMEOUT_MS = 15 * 60 * 1000;      // 15 minutos
-const WARNING_MS = 60 * 1000;           // Aviso nos últimos 60s
-const REFRESH_INTERVAL_MS = 10 * 60 * 1000;
+const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+const WARNING_THRESHOLD_MS = 2 * 60 * 1000;
+const REFRESH_INTERVAL_MS = 4 * 60 * 1000;
 
 export function SessionTimeoutGuard() {
-  const pathname = usePathname();
   const router = useRouter();
-  const isAuthPage = pathname === '/login' || pathname === '/register';
+  const pathname = usePathname();
+  const isAuthPage = pathname === '/login' || pathname === '/register' || pathname === '/seguranca' || pathname === '/privacidade' || pathname === '/termos';
 
-  const lastActivityRef = useRef<number>(Date.now());
-  const lastRefreshRef = useRef<number>(Date.now());
+  // Inicializa com 0 no render/prerender (Next.js 16 proíbe Date.now() fora de useEffect/event handler)
+  const lastActivityRef = useRef<number>(0);
+  const lastRefreshRef = useRef<number>(0);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const forceLogout = useCallback(() => {
+  const performLogout = useCallback(() => {
     localStorage.removeItem('wallet_token');
+    sessionStorage.removeItem('sw_audit_unlocked');
     setSecondsLeft(null);
-    router.replace('/login?reason=timeout');
+    router.replace('/login');
   }, [router]);
 
-  const keepAlive = useCallback(async () => {
-    lastActivityRef.current = Date.now();
-    setSecondsLeft(null);
+  const refreshJwt = useCallback(async () => {
+    if (!localStorage.getItem('wallet_token')) return;
+    setRefreshing(true);
     try {
       const res = await api.post<{ token?: string }>('/auth/refresh');
       if (res.data?.token) {
         localStorage.setItem('wallet_token', res.data.token);
-        lastRefreshRef.current = Date.now();
       }
-    } catch {
-      forceLogout();
+      const now = Date.now();
+      lastActivityRef.current = now;
+      lastRefreshRef.current = now;
+      setSecondsLeft(null);
+    } catch (err: any) {
+      if (err?.response?.status === 401) performLogout();
+    } finally {
+      setRefreshing(false);
     }
-  }, [forceLogout]);
+  }, [performLogout]);
 
   useEffect(() => {
     if (isAuthPage) {
@@ -44,11 +52,15 @@ export function SessionTimeoutGuard() {
       return;
     }
 
-    const touch = () => {
+    const nowInit = Date.now();
+    lastActivityRef.current = nowInit;
+    lastRefreshRef.current = nowInit;
+
+    const markActivity = () => {
       const now = Date.now();
       lastActivityRef.current = now;
-      setSecondsLeft((prev) => (prev !== null ? null : prev));
-      if (now - lastRefreshRef.current > REFRESH_INTERVAL_MS && localStorage.getItem('wallet_token')) {
+      setSecondsLeft(null);
+      if (now - lastRefreshRef.current >= REFRESH_INTERVAL_MS && localStorage.getItem('wallet_token')) {
         lastRefreshRef.current = now;
         api
           .post<{ token?: string }>('/auth/refresh')
@@ -59,16 +71,16 @@ export function SessionTimeoutGuard() {
       }
     };
 
-    const events = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'] as const;
-    events.forEach((ev) => window.addEventListener(ev, touch, { passive: true }));
+    const events: (keyof WindowEventMap)[] = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'];
+    events.forEach((ev) => window.addEventListener(ev, markActivity, { passive: true }));
 
-    const checker = setInterval(() => {
+    const interval = setInterval(() => {
       if (!localStorage.getItem('wallet_token')) return;
-      const idle = Date.now() - lastActivityRef.current;
-      const remaining = TIMEOUT_MS - idle;
+      const elapsed = Date.now() - lastActivityRef.current;
+      const remaining = IDLE_TIMEOUT_MS - elapsed;
       if (remaining <= 0) {
-        forceLogout();
-      } else if (remaining <= WARNING_MS) {
+        performLogout();
+      } else if (remaining <= WARNING_THRESHOLD_MS) {
         setSecondsLeft(Math.ceil(remaining / 1000));
       } else {
         setSecondsLeft(null);
@@ -76,42 +88,51 @@ export function SessionTimeoutGuard() {
     }, 1000);
 
     return () => {
-      events.forEach((ev) => window.removeEventListener(ev, touch));
-      clearInterval(checker);
+      events.forEach((ev) => window.removeEventListener(ev, markActivity));
+      clearInterval(interval);
     };
-  }, [isAuthPage, forceLogout]);
+  }, [isAuthPage, performLogout]);
 
   if (isAuthPage || secondsLeft === null) return null;
 
+  const mins = Math.floor(secondsLeft / 60);
+  const secs = String(secondsLeft % 60).padStart(2, '0');
+
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]">
-      <div className="samsung-card sw-modal-in w-full max-w-sm p-6 space-y-4 text-center">
-        <span className="w-12 h-12 mx-auto rounded-full bg-[var(--sw-warning-bg)] text-[var(--sw-warning)] flex items-center justify-center">
-          <Clock size={22} />
-        </span>
-        <div className="space-y-1">
-          <h2 className="text-[17px] font-bold text-[var(--sw-text)]">
-            Sessão prestes a expirar
-          </h2>
-          <p className="text-[12px] text-[var(--sw-text-secondary)]">
-            Por segurança, sua sessão no Internet Banking será encerrada por inatividade em{' '}
-            <strong className="text-[var(--sw-text)] tabular-nums">{secondsLeft}s</strong>.
-          </p>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-[2px]">
+      <div className="samsung-card sw-modal-in w-full max-w-md p-7 space-y-4">
+        <div className="flex items-center gap-3">
+          <span className="w-11 h-11 rounded-full bg-(--sw-warning-bg) text-(--sw-warning) flex items-center justify-center shrink-0">
+            <Clock size={20} />
+          </span>
+          <div>
+            <h2 className="text-[18px] font-bold text-(--sw-text)">Sessão prestes a expirar</h2>
+            <p className="text-[12.5px] text-(--sw-text-secondary)">
+              Por segurança, você será desconectado em{' '}
+              <strong className="font-mono text-(--sw-text) tabular-nums">
+                {mins}:{secs}
+              </strong>
+              .
+            </p>
+          </div>
         </div>
-        <div className="flex gap-2.5">
+
+        <div className="flex gap-2.5 pt-2">
           <button
             type="button"
-            onClick={forceLogout}
-            className="flex-1 samsung-btn-outline py-2.5 text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            disabled={refreshing}
+            onClick={refreshJwt}
+            className="flex-1 samsung-btn-blue py-2.5 text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
-            <LogOut size={14} /> Sair
+            <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
+            Continuar conectado
           </button>
           <button
             type="button"
-            onClick={keepAlive}
-            className="flex-1 samsung-btn-blue py-2.5 text-[12px] font-semibold cursor-pointer"
+            onClick={performLogout}
+            className="samsung-btn-outline px-4 py-2.5 text-[13px] font-semibold text-(--sw-danger) inline-flex items-center gap-1.5 cursor-pointer"
           >
-            Continuar conectado
+            <LogOut size={14} /> Sair
           </button>
         </div>
       </div>

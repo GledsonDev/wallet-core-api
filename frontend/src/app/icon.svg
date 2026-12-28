@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="swSquircle" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EEF2F9"/>
+    </linearGradient>
+    <linearGradient id="swPocket" x1="12" y1="25" x2="52" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2D6BFF"/>
+      <stop offset="55%" stop-color="#1E52F0"/>
+      <stop offset="100%" stop-color="#1238B8"/>
+    </linearGradient>
+    <linearGradient id="swCardCoral" x1="14" y1="12" x2="50" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF6B5B"/>
+      <stop offset="100%" stop-color="#F24B4B"/>
+    </linearGradient>
+    <linearGradient id="swCardGold" x1="14" y1="17" x2="50" y2="29" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFD046"/>
+      <stop offset="100%" stop-color="#FFB422"/>
+    </linearGradient>
+    <linearGradient id="swCardMint" x1="14" y1="22" x2="50" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34DFAA"/>
+      <stop offset="100%" stop-color="#17BA8D"/>
+    </linearGradient>
+  </defs>
+  <!-- Squircle One UI 7 -->
+  <path d="M32 2C51.8 2 62 12.2 62 32C62 51.8 51.8 62 32 62C12.2 62 2 51.8 2 32C2 12.2 12.2 2 32 2Z" fill="url(#swSquircle)" stroke="#D9E2F2" stroke-width="1.2"/>
+  <!-- Cartão 1 (Coral - topo) -->
+  <rect x="13" y="12.5" width="38" height="17" rx="5.5" fill="url(#swCardCoral)"/>
+  <!-- Cartão 2 (Amarelo - meio) -->
+  <rect x="13" y="17.5" width="38" height="17" rx="5.5" fill="url(#swCardGold)"/>
+  <!-- Cartão 3 (Menta - frente) -->
+  <rect x="13" y="22.5" width="38" height="17" rx="5.5" fill="url(#swCardMint)"/>
+  <!-- Bolso frontal azul Samsung Wallet com recorte curvo central -->
+  <path d="M11 28.5C11 26.8 12.3 25.5 14 25.5H20.8C22.4 25.5 23.8 26.5 24.6 27.9C26.1 30.4 28.8 32 32 32C35.2 32 37.9 30.4 39.4 27.9C40.2 26.5 41.6 25.5 43.2 25.5H50C51.7 25.5 53 26.8 53 28.5V43.5C53 48.2 49.2 52 44.5 52H19.5C14.8 52 11 48.2 11 43.5V28.5Z" fill="url(#swPocket)"/>
+  <!-- Brilho sutil One UI no topo do bolso -->
+  <path d="M14 26.6H20.5C21.8 26.6 22.9 27.4 23.6 28.5C25.3 31.3 28.4 33.1 32 33.1C35.6 33.1 38.7 31.3 40.4 28.5C41.1 27.4 42.2 26.6 43.5 26.6H50" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="1.2" stroke-linecap="round"/>
+</svg>

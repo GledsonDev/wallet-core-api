@@ -387,8 +387,8 @@ export default function CardDetailsPage() {
     if (!payModalInvoice) return;
     const numeric = Number(payAmountInput.replace(',', '.'));
     const rem = Number(payModalInvoice.remainingAmount);
-    if (!Number.isFinite(numeric) || numeric <= 0 || numeric > rem) {
-      setPayErr(`Informe um valor entre R$ 0,01 e ${formatBRL(rem)}.`);
+    if (!Number.isFinite(numeric) || numeric <= 0) {
+      setPayErr('Informe um valor maior que R$ 0,00.');
       return;
     }
     setAuthErr('');
@@ -479,7 +479,16 @@ export default function CardDetailsPage() {
 
   function handlePrintInvoice(inv: InvoiceItem) {
     setPrintInvoice(inv);
-    setTimeout(() => window.print(), 140);
+    const prevTitle = document.title;
+    const digits = (card?.cardNumberMasked || '').replace(/\D/g, '');
+    const last4 = digits.length >= 4 ? digits.slice(-4) : '0000';
+    document.title = `Fatura_BancoSamsung_${inv.referenceMonth}_Final${last4}`;
+    const restore = () => {
+      document.title = prevTitle || 'Samsung Wallet';
+      window.removeEventListener('afterprint', restore);
+    };
+    window.addEventListener('afterprint', restore);
+    setTimeout(() => window.print(), 150);
   }
 
   function renderChannelBadge(ch?: string) {
@@ -562,9 +571,16 @@ export default function CardDetailsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <p className="text-[26px] font-extrabold text-(--sw-text) tabular-nums">
-              {formatBRL(inv.status === 'PAID' ? Number(inv.paidAmount) : remaining)}
-            </p>
+            <div className="text-right">
+              <p className={`text-[26px] font-extrabold tabular-nums ${remaining < 0 ? 'text-(--sw-success)' : 'text-(--sw-text)'}`}>
+                {formatBRL(inv.status === 'PAID' ? Number(inv.paidAmount) : remaining)}
+              </p>
+              {remaining < 0 && (
+                <span className="inline-block text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-(--sw-success-bg) text-(--sw-success)">
+                  Crédito a favor na fatura
+                </span>
+              )}
+            </div>
 
             <button
               type="button"
@@ -646,7 +662,7 @@ export default function CardDetailsPage() {
                             : ' · À vista'}
                         </p>
                       </div>
-                      <p className="text-[13.5px] font-bold text-(--sw-text) tabular-nums shrink-0">
+                      <p className={`text-[13.5px] font-bold tabular-nums shrink-0 ${Number(item.amount ?? 0) < 0 ? 'text-(--sw-success)' : item.category === 'ENCARGOS' ? 'text-(--sw-danger)' : 'text-(--sw-text)'}`}>
                         {formatBRL(Number(item.amount ?? 0))}
                       </p>
                     </li>
@@ -803,30 +819,16 @@ export default function CardDetailsPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    disabled={busyAction || isBlocked || isCancelled}
-                    onClick={() => {
-                      if (physicalRevealed) clearReveal(card.id);
-                      else {
-                        setAuthErr('');
-                        setPendingAuth({ type: 'reveal', targetCardId: card.id, title: 'Revelar CVV do físico' });
-                      }
-                    }}
-                    className="inline-flex items-center justify-center gap-1.5 py-2.5 samsung-btn-outline text-[12px] font-semibold cursor-pointer disabled:opacity-40"
-                  >
-                    {physicalRevealed ? <EyeOff size={14} /> : <Eye size={14} />} {physicalRevealed ? 'Ocultar' : 'Ver CVV'}
-                  </button>
+                <div>
                   <button
                     type="button"
                     disabled={busyAction || isCancelled}
                     onClick={() => handleToggleBlock(card)}
-                    className={`inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full text-[12px] font-semibold cursor-pointer disabled:opacity-40 ${
+                    className={`w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-full text-[12.5px] font-semibold cursor-pointer disabled:opacity-40 ${
                       isBlocked ? 'samsung-btn-blue' : 'samsung-btn-primary'
                     }`}
                   >
-                    {isBlocked ? <Unlock size={14} /> : <Lock size={14} />} {isBlocked ? 'Ativar' : 'Bloquear'}
+                    {isBlocked ? <Unlock size={14} /> : <Lock size={14} />} {isBlocked ? 'Ativar cartão físico' : 'Bloquear cartão físico'}
                   </button>
                 </div>
               </div>
@@ -1151,7 +1153,7 @@ export default function CardDetailsPage() {
 
       {/* MODAL ISENÇÃO DE ANUIDADE */}
       {waiverOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/55 backdrop-blur-[2px] p-4 flex items-start sm:items-center justify-center">
           <div className="samsung-card sw-modal-in w-full max-w-md p-7 space-y-5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -1197,7 +1199,7 @@ export default function CardDetailsPage() {
 
       {/* MODAL PAGAR / ANTECIPAR FATURA (CORRIGIDO: ANTECIPAÇÃO/ANTES DO VENCIMENTO NÃO GERA ATRASO!) */}
       {payModalInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/55 backdrop-blur-[2px] p-4 flex items-start sm:items-center justify-center">
           <div className="samsung-card sw-modal-in w-full max-w-md p-7 space-y-4">
             <div className="flex items-center justify-between">
               <div>
@@ -1231,10 +1233,21 @@ export default function CardDetailsPage() {
             <form onSubmit={handlePreparePayInvoice} className="space-y-3.5">
               <div>
                 <label className="block text-[12px] font-semibold text-(--sw-text-secondary) mb-1">Valor que deseja pagar agora (R$)</label>
-                <input type="number" step="0.01" min="0.01" max={Number(payModalInvoice.remainingAmount)} required value={payAmountInput} onChange={(e) => setPayAmountInput(e.target.value)} className="w-full sw-input rounded-2xl px-4 py-3 text-[15px] font-bold tabular-nums" />
+                <input type="number" step="0.01" min="0.01" required value={payAmountInput} onChange={(e) => setPayAmountInput(e.target.value)} className="w-full sw-input rounded-2xl px-4 py-3 text-[15px] font-bold tabular-nums" />
               </div>
 
-              {!isPayPastDue && payRemainingAfter > 0 ? (
+              {Number.isFinite(payNumeric) && payNumeric > Number(payModalInvoice.remainingAmount) ? (
+                <div className="p-3.5 rounded-2xl sw-alert-success text-[12px] space-y-1 tabular-nums">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <CheckCircle2 size={14} /> Pagamento a maior · Crédito na próxima fatura
+                  </p>
+                  <p>
+                    Esta fatura será quitada integralmente e o excedente de{' '}
+                    <strong>{formatBRL(payNumeric - Number(payModalInvoice.remainingAmount))}</strong> ficará como{' '}
+                    <strong>saldo credor negativo</strong> abatendo suas próximas compras automaticamente.
+                  </p>
+                </div>
+              ) : !isPayPastDue && payRemainingAfter > 0 ? (
                 <div className="p-3.5 rounded-2xl bg-(--sw-blue-soft) text-(--sw-blue) text-[12px] space-y-1 tabular-nums">
                   <p className="font-bold flex items-center gap-1.5">
                     <Info size={14} /> Pagamento antecipado / antes do vencimento
@@ -1267,7 +1280,7 @@ export default function CardDetailsPage() {
               )}
 
               <button type="submit" className="w-full samsung-btn-blue py-3 text-[13px] font-semibold cursor-pointer">
-                Autorizar com senha e SToken
+                Confirmar pagamento
               </button>
             </form>
           </div>
@@ -1276,7 +1289,7 @@ export default function CardDetailsPage() {
 
       {/* MODAL AJUSTAR LIMITE & VENCIMENTO */}
       {editOpen && card && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/55 backdrop-blur-[2px] p-4 flex items-start sm:items-center justify-center">
           <div className="samsung-card sw-modal-in w-full max-w-md p-7 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-[18px] font-bold text-(--sw-text)">Ajustar limite e vencimento</h2>
@@ -1313,7 +1326,7 @@ export default function CardDetailsPage() {
 
       {/* MODAL CRIAR VIRTUAL */}
       {virtOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/55 backdrop-blur-[2px] p-4 flex items-start sm:items-center justify-center">
           <div className="samsung-card sw-modal-in w-full max-w-md p-7 space-y-4">
             <div className="flex items-center justify-between">
               <div>
@@ -1344,7 +1357,7 @@ export default function CardDetailsPage() {
                   <input type="range" min={minSliderLimit(limit)} max={limit} step={50} value={Math.min(limit, Math.max(minSliderLimit(limit), virtLimit))} onChange={(e) => setVirtLimit(Number(e.target.value))} className="sw-slider" />
                 </div>
               )}
-              <button type="submit" className="w-full samsung-btn-blue py-3 text-[13px] font-semibold cursor-pointer">Autorizar criação com senha e SToken</button>
+              <button type="submit" className="w-full samsung-btn-blue py-3 text-[13px] font-semibold cursor-pointer">Criar cartão virtual</button>
             </form>
           </div>
         </div>
@@ -1352,7 +1365,7 @@ export default function CardDetailsPage() {
 
       {/* MODAL CONTESTAR COMPRA */}
       {disputePurchase && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]">
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-black/55 backdrop-blur-[2px] p-4 flex items-start sm:items-center justify-center">
           <div className="samsung-card sw-modal-in w-full max-w-md p-7 space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-[18px] font-bold text-(--sw-text)">Contestar compra</h2>
@@ -1362,7 +1375,7 @@ export default function CardDetailsPage() {
             {disputeErr && <div className="p-3 rounded-2xl sw-alert-danger text-[12px]">{disputeErr}</div>}
             <form onSubmit={handlePrepareDispute} className="space-y-3">
               <textarea rows={3} required value={disputeReason} onChange={(e) => setDisputeReason(e.target.value)} placeholder="Motivo da contestação..." className="w-full sw-input rounded-2xl p-3.5 text-[13px]" />
-              <button type="submit" className="w-full samsung-btn-blue py-3 text-[13px] font-semibold cursor-pointer">Confirmar com senha e SToken</button>
+              <button type="submit" className="w-full samsung-btn-blue py-3 text-[13px] font-semibold cursor-pointer">Enviar contestação</button>
             </form>
           </div>
         </div>

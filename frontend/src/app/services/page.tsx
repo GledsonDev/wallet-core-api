@@ -24,6 +24,7 @@ import {
 import { api } from '@/lib/api';
 import { SamsungLoader } from '@/components/SamsungLoader';
 import { AuthStepUpModal } from '@/components/AuthStepUpModal';
+import { lookupCep } from '@/lib/viacep';
 
 interface PlanOption {
   planCode: string;
@@ -133,6 +134,7 @@ export default function ServicesInsurancePage() {
   const [cep, setCep] = useState('');
   const [streetAddress, setStreetAddress] = useState('');
   const [cityState, setCityState] = useState('São Paulo - SP');
+  const [cepLoading, setCepLoading] = useState(false);
   const [extraCovs, setExtraCovs] = useState<string[]>([]);
   // Galaxy Care+
   const [deviceModel, setDeviceModel] = useState('Samsung Galaxy S25');
@@ -579,7 +581,26 @@ export default function ServicesInsurancePage() {
                     </select>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <input type="text" required value={cep} onChange={(e) => setCep(e.target.value)} placeholder="CEP (ex.: 01310-100)" className="sw-input rounded-2xl px-3.5 py-2.5 text-[13px] font-mono" />
+                    <input
+                      type="text"
+                      required
+                      value={cep}
+                      onChange={async (e) => {
+                        const d = e.target.value.replace(/\D/g, '').slice(0, 8);
+                        setCep(d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d);
+                        if (d.length === 8) {
+                          setCepLoading(true);
+                          const addr = await lookupCep(d);
+                          setCepLoading(false);
+                          if (addr) {
+                            setStreetAddress([addr.street, addr.neighborhood].filter(Boolean).join(', '));
+                            setCityState(`${addr.city} - ${addr.stateCode}`);
+                          }
+                        }
+                      }}
+                      placeholder={cepLoading ? 'Buscando CEP...' : 'CEP (ex.: 01310-100)'}
+                      className="sw-input rounded-2xl px-3.5 py-2.5 text-[13px] font-mono"
+                    />
                     <input type="text" required value={cityState} onChange={(e) => setCityState(e.target.value)} placeholder="Cidade - UF" className="sm:col-span-2 sw-input rounded-2xl px-3.5 py-2.5 text-[13px]" />
                   </div>
                   <input type="text" required value={streetAddress} onChange={(e) => setStreetAddress(e.target.value)} placeholder="Logradouro, número, complemento e bairro" className="w-full sw-input rounded-2xl px-3.5 py-2.5 text-[13px]" />
@@ -672,7 +693,7 @@ export default function ServicesInsurancePage() {
               </label>
 
               <button type="submit" className="w-full samsung-btn-blue py-3.5 text-[13.5px] font-semibold cursor-pointer">
-                Confirmar contratação com senha e SToken
+                Contratar seguro
               </button>
             </form>
           </div>
@@ -789,7 +810,7 @@ export default function ServicesInsurancePage() {
                 Em emergências imediatas (incêndio, chaveiro, socorro), ligue também para <strong>{claimPolicy.assistancePhone}</strong>.
               </p>
               <button type="submit" className="w-full samsung-btn-blue py-3 text-[13px] font-semibold cursor-pointer">
-                Abrir protocolo com senha e SToken
+                Abrir sinistro
               </button>
             </form>
           </div>

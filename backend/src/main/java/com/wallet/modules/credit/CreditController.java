@@ -17,7 +17,7 @@ import java.util.UUID;
 @Path("/api/v1/credit")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
-@Tag(name = "Credit & Overdraft", description = "Crédito, Propostas de Financiamento e Cheque Especial")
+@Tag(name = "Credit & Overdraft", description = "Crédito, Detalhamento de Contratos, Antecipação/Amortização e Cheque Especial")
 public class CreditController {
 
     @Inject JsonWebToken jwt;
@@ -33,6 +33,17 @@ public class CreditController {
     @RolesAllowed("USER")
     public Response getOverview() {
         return Response.ok(creditService.getOverview(UUID.fromString(jwt.getName()))).build();
+    }
+
+    @GET
+    @Path("/contracts/{contractId}")
+    @RolesAllowed("USER")
+    public Response getContractDetails(@PathParam("contractId") UUID contractId) {
+        try {
+            return Response.ok(creditService.getContractDetails(UUID.fromString(jwt.getName()), contractId)).build();
+        } catch (IllegalArgumentException e) {
+            return Response.status(404).entity(Map.of("message", e.getMessage())).build();
+        }
     }
 
     @POST
@@ -53,8 +64,30 @@ public class CreditController {
     @RolesAllowed("USER")
     public Response payInstallment(@PathParam("contractId") UUID contractId, AuthOnlyRequest req) {
         try {
-            if (req == null) return Response.status(400).entity(Map.of("message", "Confirme senha e SToken.")).build();
+            if (req == null) return Response.status(400).entity(Map.of("message", "Confirme a operação.")).build();
             return Response.ok(creditService.payInstallment(UUID.fromString(jwt.getName()), contractId, req.password(), req.stoken())).build();
+        } catch (IllegalArgumentException e) {
+            return Response.status(400).entity(Map.of("message", e.getMessage())).build();
+        }
+    }
+
+    @POST
+    @Path("/contracts/{contractId}/prepay/simulate")
+    @RolesAllowed("USER")
+    public Response simulatePrepayment(@PathParam("contractId") UUID contractId, CreditService.PrepaymentRequest req) {
+        try {
+            return Response.ok(creditService.simulatePrepayment(UUID.fromString(jwt.getName()), contractId, req)).build();
+        } catch (IllegalArgumentException e) {
+            return Response.status(400).entity(Map.of("message", e.getMessage())).build();
+        }
+    }
+
+    @POST
+    @Path("/contracts/{contractId}/prepay")
+    @RolesAllowed("USER")
+    public Response executePrepayment(@PathParam("contractId") UUID contractId, CreditService.PrepaymentRequest req) {
+        try {
+            return Response.ok(creditService.executePrepayment(UUID.fromString(jwt.getName()), contractId, req)).build();
         } catch (IllegalArgumentException e) {
             return Response.status(400).entity(Map.of("message", e.getMessage())).build();
         }
@@ -92,7 +125,7 @@ public class CreditController {
     @RolesAllowed("USER")
     public Response repayOverdraft(OverdraftRepayRequest req) {
         try {
-            if (req == null) return Response.status(400).entity(Map.of("message", "Confirme senha e SToken.")).build();
+            if (req == null) return Response.status(400).entity(Map.of("message", "Confirme a operação.")).build();
             return Response.ok(creditService.repayOverdraft(UUID.fromString(jwt.getName()), req.amount(), req.password(), req.stoken())).build();
         } catch (IllegalArgumentException e) {
             return Response.status(400).entity(Map.of("message", e.getMessage())).build();

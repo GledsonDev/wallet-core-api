@@ -8,7 +8,6 @@ import {
   Copy,
   CreditCard,
   Flag,
-  FlaskConical,
   History,
   KeyRound,
   Landmark,
@@ -27,8 +26,6 @@ import { api } from '@/lib/api';
 import { SamsungLogo } from '@/components/SamsungLogo';
 import { useTheme } from '@/components/ThemeProvider';
 import { DEFAULT_INSTITUTION, InstitutionInfo } from '@/lib/institution';
-
-const SANDBOX_ENABLED = process.env.NEXT_PUBLIC_SANDBOX_MODE !== 'false';
 
 const navItems = [
   { label: 'Início', href: '/', icon: LayoutDashboard },
@@ -60,7 +57,7 @@ export function TopNavbar({
   const [stokenSec, setStokenSec] = useState(0);
   const [copiedStoken, setCopiedStoken] = useState(false);
 
-  // Acesso oculto ao Painel de Auditoria (/security): 5 cliques rápidos no logo Samsung ou Ctrl+Shift+A
+  // Acesso oculto ao Backoffice (Auditoria + Central de Simulação): 5 cliques no logo ou Ctrl+Shift+A
   const secretClicksRef = useRef<{ count: number; last: number }>({ count: 0, last: 0 });
 
   useEffect(() => {
@@ -123,6 +120,7 @@ export function TopNavbar({
 
   function handleLogout() {
     localStorage.removeItem('wallet_token');
+    sessionStorage.removeItem('sw_audit_unlocked');
     setMobileOpen(false);
     setStokenOpen(false);
     router.push('/login');
@@ -141,17 +139,17 @@ export function TopNavbar({
           </Link>
         </div>
 
-        <nav className="hidden xl:flex items-center gap-0.5">
+        <nav className="hidden xl:flex items-center gap-1 sw-fluid-pill p-1">
           {navItems.map(({ label, href }) => {
             const isActive = href === '/' ? pathname === '/' : pathname.startsWith(href);
             return (
               <Link
                 key={href}
                 href={href}
-                className={`px-3 py-2 text-[12.5px] font-semibold ${
+                className={`px-3.5 py-1.5 text-[12.5px] font-semibold transition-all rounded-full ${
                   isActive
                     ? 'samsung-btn-tab-active'
-                    : 'text-(--sw-text-secondary) hover:text-(--sw-text) hover:bg-(--sw-surface-muted) rounded-full transition-colors'
+                    : 'text-(--sw-text-secondary) hover:text-(--sw-text) hover:bg-(--sw-surface-muted)'
                 }`}
               >
                 {label}
@@ -161,21 +159,6 @@ export function TopNavbar({
         </nav>
 
         <div className="flex items-center gap-2 relative">
-          {SANDBOX_ENABLED && (
-            <Link
-              href="/simulator"
-              title="Central de Simulação"
-              className={`hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border transition-colors ${
-                pathname.startsWith('/simulator')
-                  ? 'border-(--sw-blue) bg-(--sw-blue-soft) text-(--sw-blue)'
-                  : 'border-(--sw-border) bg-(--sw-surface-muted) text-(--sw-text-secondary) hover:text-(--sw-text)'
-              }`}
-            >
-              <FlaskConical size={13} />
-              Simulador
-            </Link>
-          )}
-
           <button
             type="button"
             onClick={() => setStokenOpen((v) => !v)}
@@ -222,7 +205,7 @@ export function TopNavbar({
                   <div className="h-full rounded-full bg-(--sw-blue) transition-all duration-700" style={{ width: `${Math.min(100, (stokenSec / 30) * 100)}%` }} />
                 </div>
                 <p className="text-[11px] text-(--sw-text-muted) tabular-nums">
-                  Expira em <strong>{stokenSec}s</strong> · Código inválido após expiração ou 1º uso.
+                  Expira em <strong>{stokenSec}s</strong> · Inválido após expiração ou uso.
                 </p>
               </div>
             </div>
@@ -268,7 +251,7 @@ export function TopNavbar({
       </div>
 
       {mobileOpen && (
-        <div className="xl:hidden border-t border-(--sw-border) bg-(--sw-surface) px-4 py-4 space-y-2">
+        <div className="xl:hidden border-t border-(--sw-border) bg-(--sw-surface) px-4 py-4 space-y-2 sw-fade-in">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {navItems.map(({ label, href, icon: Icon }) => {
               const isActive = href === '/' ? pathname === '/' : pathname.startsWith(href);
@@ -286,16 +269,6 @@ export function TopNavbar({
                 </Link>
               );
             })}
-            {SANDBOX_ENABLED && (
-              <Link
-                href="/simulator"
-                onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2.5 px-4 py-2.5 rounded-2xl text-[13px] font-semibold bg-(--sw-blue-soft) text-(--sw-blue)"
-              >
-                <FlaskConical size={16} />
-                <span>Simulador</span>
-              </Link>
-            )}
           </div>
           <div className="pt-2 border-t border-(--sw-border) flex items-center justify-between text-[11px] text-(--sw-text-muted)">
             <span>{institution.compeCode} - {institution.legalName}</span>

@@ -1,33 +1,31 @@
-import { Suspense } from 'react';
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
-import { AppShell } from '@/components/AppShell';
+import './animations.css';
 import { ThemeProvider } from '@/components/ThemeProvider';
+import { AppShell } from '@/components/AppShell';
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-jakarta',
+  variable: '--font-plus-jakarta',
+  display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: 'Samsung Wallet · 999 - Banco Samsung Brasil S.A. (Sandbox)',
+  title: {
+    default: 'Samsung Wallet',
+    template: '%s · Samsung Wallet',
+  },
   description:
-    'Carteira digital e Core Banking educacional no padrão BACEN.',
+    'Samsung Wallet · Banco Samsung Brasil — Conta Digital, Cartões Visa, Pix, Investimentos, Crédito e Seguros.',
+  icons: {
+    icon: '/icon.svg',
+    shortcut: '/icon.svg',
+    apple: '/icon.svg',
+  },
 };
-
-const themeInitScript = `
-(function() {
-  try {
-    if (localStorage.getItem('sw_theme') === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  } catch (e) {}
-})();
-`;
 
 export default function RootLayout({
   children,
@@ -35,19 +33,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="pt-BR"
-      className={plusJakartaSans.variable}
-      suppressHydrationWarning
-    >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-      </head>
-      <body className="antialiased">
+    <html lang="pt-BR" suppressHydrationWarning className={plusJakartaSans.variable}>
+      <body className="antialiased font-sans">
         <ThemeProvider>
-          <Suspense
-            fallback={<div className="min-h-screen bg-(--sw-canvas)" />}
-          >
+          <Suspense fallback={<div className="min-h-screen" />}>
             <AppShell>{children}</AppShell>
           </Suspense>
         </ThemeProvider>

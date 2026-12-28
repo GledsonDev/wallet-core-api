@@ -10,6 +10,7 @@ import org.eclipse.microprofile.openapi.annotations.security.SecurityRequirement
 import org.eclipse.microprofile.openapi.annotations.tags.Tag;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,14 +19,14 @@ import java.util.UUID;
 @Path("/api/v1/investments")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
-@Tag(name = "Investments", description = "Carteira de Investimentos, Perfil do Investidor (Suitability), Tributação IR/IOF e CDB Mais Limite")
+@Tag(name = "Investments", description = "Carteira de Investimentos, Perfil do Investidor, Tributação IR/IOF e Resgates Parciais")
 public class InvestmentController {
 
     @Inject JsonWebToken jwt;
     @Inject InvestmentService investmentService;
 
     public record ApplyRequest(String productCode, BigDecimal amount, UUID linkedCardId, String password, String stoken) {}
-    public record RedeemRequest(String password, String stoken) {}
+    public record RedeemRequest(BigDecimal amount, String password, String stoken) {}
     public record SuitabilityRequest(List<Integer> answers) {}
 
     @GET
@@ -54,8 +55,7 @@ public class InvestmentController {
             return Response.ok(Map.of("grantedLimit", BigDecimal.ZERO)).build();
         }
         BigDecimal bonus = investmentService.resolveCdbBonusRate(accountId, amount);
-        BigDecimal granted = amount.multiply(BigDecimal.ONE.add(bonus)).setScale(2, java.math.RoundingMode.HALF_UP);
-        // Retorna apenas o limite disponível para o cliente sem expor regras de negócio internas
+        BigDecimal granted = amount.multiply(BigDecimal.ONE.add(bonus)).setScale(2, RoundingMode.HALF_UP);
         return Response.ok(Map.of("grantedLimit", granted)).build();
     }
 
@@ -80,7 +80,20 @@ public class InvestmentController {
     public Response redeem(@PathParam("positionId") UUID positionId, RedeemRequest req) {
         try {
             if (req == null) return Response.status(400).entity(Map.of("message", "Confirme senha e SToken.")).build();
-            return Response.ok(investmentService.redeem(UUID.fromString(jwt.getName()), positionId, req.password(), req.stoken())).build();
+            return Response.ok(investmentService.redeem(
+                UUID.fromString(jwt.getName()), positionId, req.amount(), req.password(), req.stoken()
+            )).build();
+        } catch (IllegalArgumentException e) {
+            return Response.status(400).entity(Map.of("message", e.getMessage())).build();
+        }
+    }
+
+    @POST
+    @Path("/sandbox/redemptions/{redemptionId}/settle")
+    @RolesAllowed("USER")
+    public Response settleRedemption(@PathParam("redemptionId") UUID redemptionId) {
+        try {
+            return Response.ok(investmentService.sandboxSettleRedemption(UUID.fromString(jwt.getName()), redemptionId)).build();
         } catch (IllegalArgumentException e) {
             return Response.status(400).entity(Map.of("message", e.getMessage())).build();
         }

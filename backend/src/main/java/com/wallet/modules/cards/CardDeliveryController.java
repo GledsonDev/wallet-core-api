@@ -199,19 +199,25 @@ public class CardDeliveryController {
             );
 
             int nextTxNumber = (int) walletTxCountThisMonth + 1;
+            List<CardPurchase> monthPurchases = CardPurchase.find(
+                "accountId = ?1 and firstInvoiceMonth = ?2", accountId, monthPrefix
+            ).list();
+            BigDecimal samsungCardSpend = monthPurchases.stream()
+                .filter(p -> p.cardLabel == null || !p.cardLabel.contains("(Wallet)"))
+                .map(p -> p.totalAmount != null ? p.totalAmount : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            int rankByCount = nextTxNumber >= 21 ? 3 : nextTxNumber >= 11 ? 2 : 1;
+            int rankBySpend = samsungCardSpend.compareTo(new BigDecimal("5000.00")) >= 0 ? 3
+                : samsungCardSpend.compareTo(new BigDecimal("1500.00")) >= 0 ? 2 : 1;
+            int finalRank = Math.max(rankByCount, rankBySpend);
+
             int earnedPoints = 0;
-            String tierName = "Bronze";
-            if (nextTxNumber <= 10) {
-                earnedPoints = 10;
-                tierName = "Bronze";
-            } else if (nextTxNumber <= 20) {
-                earnedPoints = 20;
-                tierName = "Prata";
-            } else if (nextTxNumber <= 30) {
-                earnedPoints = 30;
-                tierName = "Ouro";
+            String tierName = finalRank == 3 ? "Ouro" : finalRank == 2 ? "Prata" : "Bronze";
+            if (nextTxNumber <= 30) {
+                earnedPoints = finalRank == 3 ? 30 : finalRank == 2 ? 20 : 10;
             } else {
-                tierName = "Ouro (limite mensal atingido)";
+                tierName = tierName + " (limite mensal atingido)";
             }
 
             CardPurchase purchase = new CardPurchase();

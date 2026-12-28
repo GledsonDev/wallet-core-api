@@ -6,6 +6,8 @@ import com.wallet.modules.credit.CreditService;
 import com.wallet.modules.disputes.DisputeCase;
 import com.wallet.modules.insurance.InsurancePolicy;
 import com.wallet.modules.investments.InvestmentService;
+import com.wallet.modules.statement.StatementExtrasController;
+import jakarta.transaction.Transactional;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -30,11 +32,13 @@ public class AccountOverviewController {
     @Inject CardBillingService billingService;
 
     @GET
+    @Transactional
     @RolesAllowed("USER")
     public Response getOverview() {
         UUID accountId = UUID.fromString(jwt.getName());
         Account acc = Account.findById(accountId);
         if (acc == null) return Response.status(404).build();
+        StatementExtrasController.normalizeAccountOverdraftBalance(acc);
 
         // Apenas cartões físicos emitidos pelo Banco Samsung aparecem na Home (outros bancos ficam só na Carteira!)
         List<Card> samsungCards = Card.list("accountId = ?1 and parentCardId is null and isExternal = false order by id asc", accountId);

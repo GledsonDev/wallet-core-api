@@ -15,6 +15,7 @@ import {
   QrCode,
   RefreshCw,
   Send,
+  ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -29,6 +30,7 @@ interface PixKeyItem {
 export default function PixKeysPage() {
   const router = useRouter();
   const [keys, setKeys] = useState<PixKeyItem[]>([]);
+  const [cpfMasked, setCpfMasked] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -49,8 +51,12 @@ export default function PixKeysPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await api.get<PixKeyItem[]>('/pix/keys');
-      setKeys(Array.isArray(res.data) ? res.data : []);
+      const [kRes, pRes] = await Promise.all([
+        api.get<PixKeyItem[]>('/pix/keys'),
+        api.get<{ cpfMasked?: string }>('/profile').catch(() => ({ data: {} as { cpfMasked?: string } })),
+      ]);
+      setKeys(Array.isArray(kRes.data) ? kRes.data : []);
+      if (pRes.data?.cpfMasked) setCpfMasked(pRes.data.cpfMasked);
     } catch (err: any) {
       if (err.response?.status === 401) router.replace('/login');
       else setError('Não foi possível carregar suas chaves Pix.');
@@ -67,6 +73,9 @@ export default function PixKeysPage() {
     loadKeys();
   }, [router]);
 
+  const hasCpfKey = keys.some((k) => (k.keyType || '').toUpperCase() === 'CPF');
+  const needsManualInput = keyType === 'EMAIL' || keyType === 'PHONE';
+
   async function handleRegisterKey(e: React.FormEvent) {
     e.preventDefault();
     setBusyKey(true);
@@ -75,10 +84,15 @@ export default function PixKeysPage() {
     try {
       await api.post('/pix/keys', {
         keyType,
-        keyValue: keyType === 'RANDOM' ? '' : keyValue.trim(),
+        // Para CPF e RANDOM o backend usa automaticamente o CPF do titular / gera EVP
+        keyValue: needsManualInput ? keyValue.trim() : '',
       });
       setKeyValue('');
-      setNotice('Chave Pix cadastrada com sucesso!');
+      setNotice(
+        keyType === 'CPF'
+          ? 'Seu CPF foi cadastrado como chave Pix com sucesso!'
+          : 'Chave Pix cadastrada com sucesso!'
+      );
       await loadKeys();
     } catch (err: any) {
       setError(err.response?.data?.message || 'Erro ao cadastrar chave Pix.');
@@ -141,32 +155,63 @@ export default function PixKeysPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* MINHAS CHAVES */}
-        <section className="lg:col-span-7 samsung-card p-6 space-y-5">
+        <section className="lg:col-span-7 samsung-card sw-card-enter sw-stagger-1 p-6 space-y-5">
           <div className="flex items-center gap-2">
             <KeyRound size={18} className="text-(--sw-blue)" />
             <h2 className="text-[17px] font-bold text-(--sw-text)">Chaves Pix cadastradas ({keys.length})</h2>
           </div>
 
-          <form onSubmit={handleRegisterKey} className="flex flex-col sm:flex-row gap-2.5">
-            <select value={keyType} onChange={(e) => setKeyType(e.target.value)} className="sw-input rounded-2xl px-4 py-2.5 text-[13px]">
-              <option value="RANDOM">Chave Aleatória (EVP)</option>
-              <option value="CPF">CPF</option>
-              <option value="EMAIL">E-mail</option>
-              <option value="PHONE">Celular</option>
-            </select>
-            {keyType !== 'RANDOM' && (
-              <input
-                type="text"
-                required
-                value={keyValue}
-                onChange={(e) => setKeyValue(e.target.value)}
-                placeholder={keyType === 'EMAIL' ? 'nome@exemplo.com' : keyType === 'PHONE' ? '+5511999990000' : 'Somente números'}
-                className="flex-1 sw-input rounded-2xl px-4 py-2.5 text-[13px]"
-              />
+          <form onSubmit={handleRegisterKey} className="space-y-3">
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <select
+                value={keyType}
+                onChange={(e) => {
+                  setKeyType(e.target.value);
+                  setKeyValue('');
+                  setError('');
+                }}
+                className="sw-input rounded-2xl px-4 py-2.5 text-[13px]"
+              >
+                <option value="RANDOM">Chave Aleatória (EVP)</option>
+                <option value="CPF" disabled={hasCpfKey}>
+                  {hasCpfKey ? 'Meu CPF (já cadastrado)' : 'Meu CPF'}
+                </option>
+                <option value="EMAIL">E-mail</option>
+                <option value="PHONE">Celular</option>
+              </select>
+
+              {needsManualInput && (
+                <input
+                  type={keyType === 'EMAIL' ? 'email' : 'text'}
+                  required
+                  value={keyValue}
+                  onChange={(e) => setKeyValue(e.target.value)}
+                  placeholder={keyType === 'EMAIL' ? 'nome@exemplo.com' : '+5511999990000'}
+                  className="flex-1 sw-input rounded-2xl px-4 py-2.5 text-[13px]"
+                />
+              )}
+
+              <button
+                type="submit"
+                disabled={busyKey || (keyType === 'CPF' && hasCpfKey)}
+                className="samsung-btn-blue inline-flex items-center justify-center gap-1.5 px-5 py-2.5 text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+              >
+                <Plus size={14} /> {busyKey ? 'Registrando...' : keyType === 'CPF' ? 'Cadastrar meu CPF' : 'Registrar chave'}
+              </button>
+            </div>
+
+            {keyType === 'CPF' && (
+              <div className="rounded-2xl bg-(--sw-surface-muted) border border-(--sw-border) px-4 py-2.5 text-[12px] text-(--sw-text-secondary) flex items-center gap-2">
+                <ShieldCheck size={15} className="text-(--sw-blue) shrink-0" />
+                <span>
+                  A chave Pix CPF vincula automaticamente o CPF do titular da conta
+                  {cpfMasked ? (
+                    <> (<strong className="font-mono text-(--sw-text)">{cpfMasked}</strong>)</>
+                  ) : null}
+                  , sem necessidade de digitação.
+                </span>
+              </div>
             )}
-            <button type="submit" disabled={busyKey} className="samsung-btn-blue inline-flex items-center justify-center gap-1.5 px-5 py-2.5 text-[12.5px] font-semibold cursor-pointer disabled:opacity-50">
-              <Plus size={14} /> {busyKey ? 'Registrando...' : 'Registrar chave'}
-            </button>
           </form>
 
           {loading ? (
@@ -198,7 +243,7 @@ export default function PixKeysPage() {
         </section>
 
         {/* RECEBER / COBRANÇA QR CODE */}
-        <section className="lg:col-span-5 samsung-card p-6 space-y-4 self-start">
+        <section className="lg:col-span-5 samsung-card sw-card-enter sw-stagger-2 p-6 space-y-4 self-start">
           <div className="flex items-center gap-2">
             <QrCode size={18} className="text-(--sw-blue)" />
             <h2 className="text-[17px] font-bold text-(--sw-text)">Cobrar com QR Code Pix</h2>

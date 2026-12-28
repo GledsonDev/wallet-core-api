@@ -104,22 +104,46 @@ public class RewardsExchangeController {
             "accountId = ?1 and sourceType = 'WALLET_EXTERNAL_PAY' and referenceId like ?2",
             accountId, monthPrefix + ":%"
         );
-        String walletTier = walletPaysCount >= 21 ? "Ouro" : walletPaysCount >= 11 ? "Prata" : "Bronze";
-        int ptsPerWalletPay = walletPaysCount >= 21 ? 30 : walletPaysCount >= 11 ? 20 : 10;
+
+        // Critério 2: volume mensal de gastos nos cartões Banco Samsung
+        BigDecimal silverSpendTarget = new BigDecimal("1500.00");
+        BigDecimal goldSpendTarget = new BigDecimal("5000.00");
+        List<CardPurchase> monthPurchases = CardPurchase.find(
+            "accountId = ?1 and firstInvoiceMonth = ?2", accountId, monthPrefix
+        ).list();
+        BigDecimal samsungCardSpend = monthPurchases.stream()
+            .filter(p -> p.cardLabel == null || !p.cardLabel.contains("(Wallet)"))
+            .map(p -> p.totalAmount != null ? p.totalAmount : BigDecimal.ZERO)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        int rankByCount = walletPaysCount >= 21 ? 3 : walletPaysCount >= 11 ? 2 : 1;
+        int rankBySpend = samsungCardSpend.compareTo(goldSpendTarget) >= 0 ? 3
+            : samsungCardSpend.compareTo(silverSpendTarget) >= 0 ? 2 : 1;
+        int finalRank = Math.max(rankByCount, rankBySpend);
+
+        String walletTier = finalRank == 3 ? "Ouro" : finalRank == 2 ? "Prata" : "Bronze";
+        int ptsPerWalletPay = finalRank == 3 ? 30 : finalRank == 2 ? 20 : 10;
+        String unlockedBy = finalRank == 1 ? "BASE"
+            : (rankByCount == finalRank && rankBySpend == finalRank) ? "AMBOS"
+            : (rankBySpend == finalRank ? "GASTOS_CARTAO" : "QUANTIDADE_COMPRAS");
 
         List<RewardPointEntry> entries = RewardPointEntry.find(
             "accountId = ?1 order by createdAt desc", accountId
         ).page(0, 100).list();
 
-        return Response.ok(Map.of(
-            "pointsBalance", points,
-            "walletTier", walletTier,
-            "walletMonthlyTransactions", walletPaysCount,
-            "walletMaxMonthlyTransactions", 30,
-            "walletPointsPerPurchase", ptsPerWalletPay,
-            "entries", entries,
-            "partners", PARTNERS
-        )).build();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("pointsBalance", points);
+        out.put("walletTier", walletTier);
+        out.put("tierUnlockedBy", unlockedBy);
+        out.put("walletMonthlyTransactions", walletPaysCount);
+        out.put("walletMaxMonthlyTransactions", 30);
+        out.put("walletPointsPerPurchase", ptsPerWalletPay);
+        out.put("samsungMonthlyCardSpend", samsungCardSpend);
+        out.put("silverSpendTarget", silverSpendTarget);
+        out.put("goldSpendTarget", goldSpendTarget);
+        out.put("entries", entries);
+        out.put("partners", PARTNERS);
+        return Response.ok(out).build();
     }
 
     @POST

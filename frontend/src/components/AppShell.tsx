@@ -1,20 +1,22 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Info } from 'lucide-react';
 import { TopNavbar } from '@/components/TopNavbar';
-import { SessionTimeoutGuard } from './SessionTimeoutGuard';
+import { SessionTimeoutGuard } from '@/components/SessionTimeoutGuard';
 import { api } from '@/lib/api';
 import { DEFAULT_INSTITUTION, InstitutionInfo } from '@/lib/institution';
 
 const AUTH_ROUTES = ['/login', '/register'];
+const PUBLIC_LEGAL_ROUTES = ['/seguranca', '/privacidade', '/termos'];
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+function AppShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isAuthPage = AUTH_ROUTES.includes(pathname);
-  const [institution, setInstitution] =
-    useState<InstitutionInfo>(DEFAULT_INSTITUTION);
+  const isAuthPage = AUTH_ROUTES.includes(pathname || '');
+  const isPublicLegalPage = PUBLIC_LEGAL_ROUTES.includes(pathname || '');
+  const [institution, setInstitution] = useState<InstitutionInfo>(DEFAULT_INSTITUTION);
   const [ownerName, setOwnerName] = useState<string>('');
 
   useEffect(() => {
@@ -22,66 +24,85 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     api
       .get<InstitutionInfo>('/institution')
       .then((res) => {
-        if (active && res.data?.legalName) {
-          setInstitution(res.data);
-        }
+        if (active && res.data?.legalName) setInstitution(res.data);
       })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
-    const token =
-      typeof window !== 'undefined' ? localStorage.getItem('wallet_token') : null;
-    if (token && !isAuthPage) {
-      api
-        .get<{ ownerName?: string }>('/accounts/me')
-        .then((res) => {
-          if (active && res.data?.ownerName) {
-            setOwnerName(res.data.ownerName);
-          }
-        })
-        .catch(() => {});
+  useEffect(() => {
+    if (isAuthPage || isPublicLegalPage) {
+      setOwnerName('');
+      return;
     }
+    const token = localStorage.getItem('wallet_token');
+    if (!token) return;
 
+    let active = true;
+    api
+      .get<{ ownerName?: string }>('/accounts/me')
+      .then((res) => {
+        if (active && res.data?.ownerName) setOwnerName(res.data.ownerName);
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, [isAuthPage, pathname]);
 
+  if (isPublicLegalPage) {
+    return <main className="min-h-screen w-full">{children}</main>;
+  }
+
   if (isAuthPage) {
+    if (pathname === '/login') {
+      return <main className="min-h-screen w-full">{children}</main>;
+    }
     return (
-      <div className="min-h-screen bg-(--sw-canvas) text-(--sw-text) flex flex-col">
-        <div className="w-full border-b border-(--sw-border) bg-(--sw-surface) px-4 py-2 text-center text-[11px] font-medium text-(--sw-text-secondary) flex items-center justify-center gap-1.5">
-          <Info size={13} className="text-(--sw-blue) shrink-0" />
-          <span>{institution.disclaimer}</span>
-        </div>
-        <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
-          {children}
-        </main>
-        <footer className="py-4 px-6 text-center text-[11px] text-(--sw-text-muted)">
-          {institution.compeCode} - {institution.legalName} · CNPJ{' '}
-          <span className="tabular-nums">{institution.cnpj}</span> (Sandbox)
-        </footer>
-      </div>
+      <main className="min-h-screen w-full flex items-center justify-center p-4 sm:p-6">
+        {children}
+      </main>
     );
   }
 
   return (
-    <div className="min-h-screen bg-(--sw-canvas) text-(--sw-text) flex flex-col">
-      <TopNavbar institution={institution} ownerName={ownerName} />
-      <SessionTimeoutGuard />
+    <div className="min-h-screen flex flex-col">
+      <Suspense fallback={null}>
+        <TopNavbar institution={institution} ownerName={ownerName} />
+      </Suspense>
+
       <main className="flex-1">{children}</main>
 
-      <footer className="no-print border-t border-(--sw-border) bg-(--sw-surface) px-6 py-4 text-[11px] text-(--sw-text-muted)">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <p>
-            <strong className="font-semibold text-(--sw-text)">
-              {institution.compeCode} - {institution.legalName}
-            </strong>{' '}
-            · Agência {institution.defaultBranch} · CNPJ{' '}
-            <span className="tabular-nums">{institution.cnpj}</span>
-          </p>
-          <p>Simulador educacional (Sandbox) · Não utiliza dados reais.</p>
+      <footer className="no-print border-t border-(--sw-border) bg-(--sw-surface) mt-12">
+        <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11.5px] text-(--sw-text-muted)">
+          <span className="inline-flex items-center gap-1.5">
+            <Info size={13} className="text-(--sw-blue) shrink-0" />
+            <span>
+              {institution.compeCode} - {institution.legalName} · CNPJ {institution.cnpj}
+            </span>
+          </span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <Link href="/seguranca" className="hover:text-(--sw-text) hover:underline">Segurança</Link>
+            <Link href="/privacidade" className="hover:text-(--sw-text) hover:underline">Privacidade (LGPD)</Link>
+            <Link href="/termos" className="hover:text-(--sw-text) hover:underline">Termos e Condições</Link>
+            <span className="hidden md:inline">· Central 24h: 4004-0999 · SAC: 0800 999 0001 · Ouvidoria: 0800 999 0002</span>
+          </div>
         </div>
       </footer>
+
+      <Suspense fallback={null}>
+        <SessionTimeoutGuard />
+      </Suspense>
     </div>
+  );
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={<div className="min-h-screen" />}>
+      <AppShellInner>{children}</AppShellInner>
+    </Suspense>
   );
 }
