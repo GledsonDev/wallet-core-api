@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Info } from 'lucide-react';
-import { TopNavbar } from '@/components/TopNavBar';
+import { TopNavbar } from '@/components/TopNavbar';
+import { SessionTimeoutGuard } from './SessionTimeoutGuard';
 import { api } from '@/lib/api';
 import { DEFAULT_INSTITUTION, InstitutionInfo } from '@/lib/institution';
 
@@ -47,15 +48,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (isAuthPage) {
     return (
-      <div className="min-h-screen bg-[var(--sw-canvas)] text-[var(--sw-text)] flex flex-col">
-        <div className="w-full border-b border-[var(--sw-border)] bg-[var(--sw-surface)] px-4 py-2 text-center text-[11px] font-medium text-[var(--sw-text-secondary)] flex items-center justify-center gap-1.5">
-          <Info size={13} className="text-[var(--sw-blue)] shrink-0" />
+      <div className="min-h-screen bg-(--sw-canvas) text-(--sw-text) flex flex-col">
+        <div className="w-full border-b border-(--sw-border) bg-(--sw-surface) px-4 py-2 text-center text-[11px] font-medium text-(--sw-text-secondary) flex items-center justify-center gap-1.5">
+          <Info size={13} className="text-(--sw-blue) shrink-0" />
           <span>{institution.disclaimer}</span>
         </div>
         <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
           {children}
         </main>
-        <footer className="py-4 px-6 text-center text-[11px] text-[var(--sw-text-muted)]">
+        <footer className="py-4 px-6 text-center text-[11px] text-(--sw-text-muted)">
           {institution.compeCode} - {institution.legalName} · CNPJ{' '}
           <span className="tabular-nums">{institution.cnpj}</span> (Sandbox)
         </footer>
@@ -64,15 +65,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--sw-canvas)] text-[var(--sw-text)] flex flex-col">
+    <div className="min-h-screen bg-(--sw-canvas) text-(--sw-text) flex flex-col">
       <TopNavbar institution={institution} ownerName={ownerName} />
-
+      <SessionTimeoutGuard />
       <main className="flex-1">{children}</main>
 
-      <footer className="no-print border-t border-[var(--sw-border)] bg-[var(--sw-surface)] px-6 py-4 text-[11px] text-[var(--sw-text-muted)]">
+      <footer className="no-print border-t border-(--sw-border) bg-(--sw-surface) px-6 py-4 text-[11px] text-(--sw-text-muted)">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <p>
-            <strong className="font-semibold text-[var(--sw-text)]">
+            <strong className="font-semibold text-(--sw-text)">
               {institution.compeCode} - {institution.legalName}
             </strong>{' '}
             · Agência {institution.defaultBranch} · CNPJ{' '}

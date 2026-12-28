@@ -101,6 +101,15 @@ public class Card extends PanacheEntityBase {
     @Column(name = "monthly_interest_rate", precision = 6, scale = 4)
     public BigDecimal monthlyInterestRate;
 
+    @Column(name = "delivery_status", length = 24)
+    public String deliveryStatus = "ACTIVATED";
+
+    @Column(name = "tracking_code", length = 40)
+    public String trackingCode;
+
+    @Column(name = "delivery_address", length = 240)
+    public String deliveryAddress;
+
     public enum CardType { VIRTUAL, PHYSICAL }
     public enum CardStatus { ACTIVE, BLOCKED, CANCELLED }
 }

@@ -290,12 +290,12 @@ public class CardService {
         if (issuerName == null || issuerName.isBlank()) {
             throw new IllegalArgumentException("Informe o banco emissor do cartão.");
         }
-        String normalizedFn = normalizeFunction(cardFunction);
-        boolean needsCreditConfig = !"DEBIT".equalsIgnoreCase(normalizedFn);
-        validateDueDay(dueDay, needsCreditConfig);
 
-        if (needsCreditConfig && (creditLimit == null || creditLimit.compareTo(new BigDecimal("50.00")) < 0)) {
-            throw new IllegalArgumentException("O limite mínimo do cartão externo é R$ 50,00.");
+        String normalizedFn = normalizeFunction(cardFunction);
+        validateDueDay(dueDay, false);
+
+        if (creditLimit != null && creditLimit.compareTo(BigDecimal.ZERO) < 0) {
+            throw new IllegalArgumentException("O limite do cartão externo não pode ser negativo.");
         }
 
         String digits = rawNumber == null ? "" : rawNumber.replaceAll("\\D", "");
@@ -338,6 +338,7 @@ public class CardService {
         new AuditLog(accountId, "EXTERNAL_CARD_ADDED", card.issuerName + " (" + card.brand + ") | " + card.cardNumberMasked).persist();
         return card;
     }
+
 
     public List<Card> listCardsByAccount(UUID accountId) {
         return Card.list("accountId", accountId);
@@ -447,6 +448,51 @@ public class CardService {
         String masked = card.cardNumberMasked;
         card.delete();
         new AuditLog(accountId, "CARD_REMOVED", "Cartão: " + masked).persist();
+    }
+
+    /**
+     * Redução de limite a critério do banco (ex.: análise de risco ou atraso).
+     * Permite reduzir abaixo do valor em uso, deixando o limite disponível negativo até amortização.
+     */
+    @Transactional
+    public Card bankReduceLimit(UUID accountId, UUID cardId, BigDecimal newLimit, String reason) {
+        Card card = findById(cardId);
+        if (card == null || !card.accountId.equals(accountId)) {
+            throw new IllegalArgumentException("Cartão não encontrado.");
+        }
+        if (card.parentCardId != null) {
+            throw new IllegalArgumentException("A redução de limite pelo banco se aplica ao cartão físico principal.");
+        }
+        if (newLimit == null || newLimit.compareTo(new BigDecimal("50.00")) < 0) {
+            throw new IllegalArgumentException("O limite reduzido pelo banco deve ser de pelo menos R$ 50,00.");
+        }
+
+        card.preApprovedLimit = newLimit;
+        card.creditLimit = newLimit;
+        card.persist();
+
+        // Ajusta virtuais que ficaram acima do novo limite físico
+        List<Card> virtuals = Card.list("parentCardId = ?1 and accountId = ?2", card.id, accountId);
+        for (Card v : virtuals) {
+            if (v.creditLimit != null && v.creditLimit.compareTo(newLimit) > 0) {
+                v.creditLimit = newLimit;
+                v.preApprovedLimit = newLimit;
+                v.persist();
+            }
+        }
+
+        BigDecimal used = card.usedLimit != null ? card.usedLimit : BigDecimal.ZERO;
+        BigDecimal avail = newLimit.subtract(used);
+
+        new AuditLog(
+            accountId,
+            "CARD_LIMIT_REDUCED_BY_BANK",
+            card.cardNumberMasked + " | Novo limite: R$ " + newLimit
+                + " | Disponível: R$ " + avail
+                + (reason != null && !reason.isBlank() ? " | Motivo: " + reason.trim() : "")
+        ).persist();
+
+        return card;
     }
 
     @Transactional

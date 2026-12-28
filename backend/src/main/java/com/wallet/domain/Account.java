@@ -28,6 +28,27 @@ public class Account extends PanacheEntityBase {
     @Column(nullable = false)
     public BigDecimal balance = BigDecimal.ZERO;
 
+    @Column(name = "blocked_balance", precision = 15, scale = 2)
+    public BigDecimal blockedBalance = BigDecimal.ZERO;
+
+    @Column(name = "overdraft_limit", precision = 15, scale = 2)
+    public BigDecimal overdraftLimit = new BigDecimal("1000.00");
+
+    @Column(name = "overdraft_used", precision = 15, scale = 2)
+    public BigDecimal overdraftUsed = BigDecimal.ZERO;
+
+    @Column(name = "overdraft_enabled")
+    public Boolean overdraftEnabled = false;
+
+    @Column(name = "overdraft_pre_approved", precision = 15, scale = 2)
+    public BigDecimal overdraftPreApproved = new BigDecimal("3000.00");
+
+    @Column(name = "days_overdue")
+    public Integer daysOverdue = 0;
+
+    @Column(name = "investor_profile", length = 24)
+    public String investorProfile;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     public AccountStatus status = AccountStatus.ACTIVE;
@@ -35,6 +56,9 @@ public class Account extends PanacheEntityBase {
     public String email;
 
     public String phone;
+
+    @Column(length = 220)
+    public String address;
 
     @Column(name = "rewards_points")
     public Integer rewardsPoints = 0;

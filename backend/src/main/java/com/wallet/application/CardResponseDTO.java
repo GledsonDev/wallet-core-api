@@ -46,7 +46,7 @@ public record CardResponseDTO(
 
         BigDecimal limit = c.creditLimit != null ? c.creditLimit : BigDecimal.ZERO;
         BigDecimal used = c.usedLimit != null ? c.usedLimit : BigDecimal.ZERO;
-        BigDecimal avail = limit.subtract(used).max(BigDecimal.ZERO);
+        BigDecimal avail = limit.subtract(used);
         BigDecimal preApproved = c.preApprovedLimit != null ? c.preApprovedLimit
             : (isExt ? limit : spec.preApprovedLimit());
         BigDecimal mult = c.flexMultiplier != null ? c.flexMultiplier

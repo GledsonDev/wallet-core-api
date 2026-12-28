@@ -19,8 +19,11 @@ public class LogObfuscationFilter implements ContainerRequestFilter {
             byte[] entity = context.getEntityStream().readAllBytes();
             String payload = new String(entity, StandardCharsets.UTF_8);
             
-            String safePayload = payload.replaceAll("\"rawPassword\"\\s*:\\s*\"[^\"]+\"", "\"rawPassword\":\"***\"")
-                                        .replaceAll("\"documentCpf\"\\s*:\\s*\"[^\"]+\"", "\"documentCpf\":\"***\"");
+            String safePayload = payload.replaceAll(
+                "\"(rawPassword|password|documentCpf|stoken|cvv|cardNumber|token)\"\\s*:\\s*\"[^\"]+\"",
+                "\"$1\":\"***\""
+            );
+
             
             LOG.info("Endpoint: " + context.getUriInfo().getPath() + " | Payload Seguro: " + safePayload);
             

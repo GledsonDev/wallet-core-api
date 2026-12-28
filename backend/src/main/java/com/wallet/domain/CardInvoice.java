@@ -16,6 +16,15 @@ public class CardInvoice extends PanacheEntityBase {
 
     @Id
     public UUID id = UUID.randomUUID();
+    
+    @Column(name = "fine_charged", precision = 15, scale = 2)
+    public BigDecimal fineCharged = BigDecimal.ZERO;
+
+    @Column(name = "late_interest_charged", precision = 15, scale = 2)
+    public BigDecimal lateInterestCharged = BigDecimal.ZERO;
+
+    @Column(name = "iof_charged", precision = 15, scale = 2)
+    public BigDecimal iofCharged = BigDecimal.ZERO;
 
     @Column(name = "account_id", nullable = false)
     public UUID accountId;

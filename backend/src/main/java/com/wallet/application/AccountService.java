@@ -5,6 +5,7 @@ import com.wallet.domain.AuditLog;
 import com.wallet.domain.Card;
 import com.wallet.domain.PixCharge;
 import com.wallet.domain.PixKey;
+import com.wallet.domain.RewardPointEntry;
 import com.wallet.domain.Transaction;
 import com.wallet.infrastructure.config.InstitutionConfig;
 import com.wallet.infrastructure.pix.PixProtocolUtils;
@@ -277,6 +278,16 @@ public class AccountService {
 
         sourceAccount.rewardsPoints = (sourceAccount.rewardsPoints == null ? 0 : sourceAccount.rewardsPoints) + 25;
         sourceAccount.persist();
+
+        RewardPointEntry rewardEntry = new RewardPointEntry();
+        rewardEntry.accountId = sourceAccountId;
+        rewardEntry.sourceType = "PIX";
+        rewardEntry.referenceId = endToEndId;
+        rewardEntry.description = "Pix enviado para " + destinationAccount.ownerName;
+        rewardEntry.points = 25;
+        rewardEntry.amountBrl = amount;
+        rewardEntry.balanceAfter = sourceAccount.rewardsPoints;
+        rewardEntry.persist();
 
         return debitTransaction;
     }

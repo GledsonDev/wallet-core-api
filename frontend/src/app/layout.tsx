@@ -46,7 +46,7 @@ export default function RootLayout({
       <body className="antialiased">
         <ThemeProvider>
           <Suspense
-            fallback={<div className="min-h-screen bg-[var(--sw-canvas)]" />}
+            fallback={<div className="min-h-screen bg-(--sw-canvas)" />}
           >
             <AppShell>{children}</AppShell>
           </Suspense>

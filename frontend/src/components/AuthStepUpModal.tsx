@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { KeyRound, ShieldCheck, X } from 'lucide-react';
+import { AlertCircle, KeyRound, ShieldCheck, X } from 'lucide-react';
 import { api } from '@/lib/api';
 
 interface AuthStepUpModalProps {
@@ -10,6 +10,7 @@ interface AuthStepUpModalProps {
   description?: string;
   confirmLabel?: string;
   busy?: boolean;
+  error?: string;
   onClose: () => void;
   onConfirm: (creds: { password: string; stoken: string }) => void;
 }
@@ -20,6 +21,7 @@ export function AuthStepUpModal({
   description = 'Para sua segurança, informe sua senha e o SToken atual de 6 dígitos.',
   confirmLabel = 'Autorizar',
   busy = false,
+  error = '',
   onClose,
   onConfirm,
 }: AuthStepUpModalProps) {
@@ -38,7 +40,9 @@ export function AuthStepUpModal({
     let cancelled = false;
     async function fetchToken() {
       try {
-        const res = await api.get<{ token: string; expiresInSeconds: number }>('/security/stoken');
+        const res = await api.get<{ token: string; expiresInSeconds: number }>(
+          '/security/stoken'
+        );
         if (!cancelled && res.data?.token) {
           setLiveCode(res.data.token);
           setSecondsLeft(res.data.expiresInSeconds);
@@ -68,34 +72,45 @@ export function AuthStepUpModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-[2px]">
-      <div className="samsung-card w-full max-w-md p-7 space-y-4">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]">
+      <div className="samsung-card sw-modal-in w-full max-w-md p-7 space-y-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-full bg-[var(--sw-blue-soft)] text-[var(--sw-blue)] flex items-center justify-center shrink-0">
+            <span className="w-9 h-9 rounded-full bg-(--sw-blue-soft) text-(--sw-blue) flex items-center justify-center shrink-0">
               <ShieldCheck size={18} />
             </span>
             <div>
-              <h2 className="text-[17px] font-bold text-[var(--sw-text)]">{title}</h2>
-              <p className="text-[12px] text-[var(--sw-text-muted)]">{description}</p>
+              <h2 className="text-[17px] font-bold text-(--sw-text)">
+                {title}
+              </h2>
+              <p className="text-[12px] text-(--sw-text-muted)">
+                {description}
+              </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-full hover:bg-[var(--sw-surface-muted)] cursor-pointer"
+            className="p-2 rounded-full hover:bg-(--sw-surface-muted) cursor-pointer"
           >
             <X size={17} />
           </button>
         </div>
 
+        {error && (
+          <div className="p-3 rounded-2xl sw-alert-danger text-[12px] flex items-center gap-2">
+            <AlertCircle size={15} className="shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
         {liveCode && (
-          <div className="rounded-2xl bg-[var(--sw-surface-muted)] border border-[var(--sw-border)] p-3.5 flex items-center justify-between">
+          <div className="rounded-2xl bg-(--sw-surface-muted) border border-(--sw-border) p-3.5 flex items-center justify-between">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--sw-text-muted)]">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-(--sw-text-muted)">
                 SToken ativo (Sandbox · {secondsLeft}s)
               </p>
-              <p className="font-mono text-[20px] font-bold tracking-[0.22em] text-[var(--sw-blue)] tabular-nums">
+              <p className="font-mono text-[20px] font-bold tracking-[0.22em] text-(--sw-blue) tabular-nums">
                 {liveCode}
               </p>
             </div>
@@ -117,14 +132,18 @@ export function AuthStepUpModal({
           className="space-y-3"
         >
           <div>
-            <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1">
+            <label className="block text-[12px] font-semibold text-(--sw-text-secondary) mb-1">
               Senha da conta
             </label>
             <div className="relative">
-              <KeyRound size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--sw-text-muted)]" />
+              <KeyRound
+                size={15}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-(--sw-text-muted)"
+              />
               <input
                 type="password"
                 required
+                autoFocus
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Digite sua senha"
@@ -134,7 +153,7 @@ export function AuthStepUpModal({
           </div>
 
           <div>
-            <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1">
+            <label className="block text-[12px] font-semibold text-(--sw-text-secondary) mb-1">
               Chave de segurança (SToken · 6 dígitos)
             </label>
             <input

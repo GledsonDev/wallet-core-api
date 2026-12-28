@@ -38,6 +38,8 @@ public class CardController {
     public record CreatePurchaseRequest(String merchantName, String category, String channel, BigDecimal totalAmount, Integer installments, String password, String stoken) {}
     public record PayInvoiceRequest(BigDecimal amount, String password, String stoken) {}
     public record IssueLoungePassRequest(UUID cardId, String airportCode, String loungeName, Integer guestsCount) {}
+    public record BankReduceLimitRequest(BigDecimal newLimit, String reason) {}
+    public record SandboxCloseInvoiceRequest(String referenceMonth, Boolean simulatePastDue) {}
 
     @GET
     @Path("/tiers")
@@ -234,6 +236,45 @@ public class CardController {
             return Response.noContent().build();
         } catch (IllegalArgumentException e) {
             return Response.status(404).entity(Map.of("message", e.getMessage())).build();
+        }
+    }
+
+    @GET
+    @Path("/{cardId}/fee-waiver")
+    @RolesAllowed("USER")
+    public Response getFeeWaiver(@PathParam("cardId") UUID cardId) {
+        try {
+            return Response.ok(billingService.getFeeWaiverStatus(UUID.fromString(jwt.getName()), cardId)).build();
+        } catch (IllegalArgumentException e) {
+            return Response.status(404).entity(Map.of("message", e.getMessage())).build();
+        }
+    }
+
+    @POST
+    @Path("/{cardId}/sandbox/close-invoice")
+    @RolesAllowed("USER")
+    public Response sandboxCloseInvoice(@PathParam("cardId") UUID cardId, SandboxCloseInvoiceRequest req) {
+        try {
+            String month = req != null ? req.referenceMonth() : null;
+            boolean pastDue = req != null && Boolean.TRUE.equals(req.simulatePastDue());
+            return Response.ok(
+                billingService.closeInvoiceForTesting(UUID.fromString(jwt.getName()), cardId, month, pastDue)
+            ).build();
+        } catch (IllegalArgumentException e) {
+            return Response.status(400).entity(Map.of("message", e.getMessage())).build();
+        }
+    }
+
+    @POST
+    @Path("/{cardId}/sandbox/bank-reduce-limit")
+    @RolesAllowed("USER")
+    public Response sandboxBankReduceLimit(@PathParam("cardId") UUID cardId, BankReduceLimitRequest req) {
+        try {
+            if (req == null) return Response.status(400).entity(Map.of("message", "Informe o novo limite.")).build();
+            Card updated = cardService.bankReduceLimit(UUID.fromString(jwt.getName()), cardId, req.newLimit(), req.reason());
+            return Response.ok(CardResponseDTO.from(updated)).build();
+        } catch (IllegalArgumentException e) {
+            return Response.status(400).entity(Map.of("message", e.getMessage())).build();
         }
     }
 }

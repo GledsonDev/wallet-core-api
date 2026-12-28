@@ -55,26 +55,26 @@ export default function LoginPage() {
           type="button"
           onClick={toggleTheme}
           aria-label="Alternar tema"
-          className="absolute right-5 top-5 p-2 rounded-full bg-[var(--sw-surface-muted)] hover:bg-[var(--sw-surface-hover)] text-[var(--sw-text)] transition-colors cursor-pointer"
+          className="absolute right-5 top-5 p-2 rounded-full bg-(--sw-surface-muted) hover:bg-(--sw-surface-hover) text-(--sw-text) transition-colors cursor-pointer"
         >
           {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
         </button>
 
         <div className="flex flex-col items-center text-center mb-8">
           <SamsungLogo className="h-[17px] w-auto" />
-          <h1 className="text-[26px] font-bold tracking-tight text-[var(--sw-text)] mt-2">
+          <h1 className="text-[26px] font-bold tracking-tight text-(--sw-text) mt-2">
             Wallet
           </h1>
-          <p className="text-[13px] text-[var(--sw-text-secondary)] mt-1.5">
+          <p className="text-[13px] text-(--sw-text-secondary) mt-1.5">
             Acesse sua conta digital do{' '}
-            <strong className="font-semibold text-[var(--sw-text)]">
+            <strong className="font-semibold text-(--sw-text)">
               999 - Banco Samsung Brasil S.A.
             </strong>
           </p>
         </div>
 
-        <div className="mb-6 rounded-2xl bg-[var(--sw-surface-muted)] border border-[var(--sw-border)] px-3.5 py-2.5 flex items-center gap-2.5 text-[11px] text-[var(--sw-text-secondary)]">
-          <Building2 size={15} className="text-[var(--sw-blue)] shrink-0" />
+        <div className="mb-6 rounded-2xl bg-(--sw-surface-muted) border border-(--sw-border) px-3.5 py-2.5 flex items-center gap-2.5 text-[11px] text-(--sw-text-secondary)">
+          <Building2 size={15} className="text-(--sw-blue) shrink-0" />
           <span>
             Ambiente de demonstração. Utilize apenas CPF e senha fictícios de teste.
           </span>
@@ -88,12 +88,12 @@ export default function LoginPage() {
 
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1.5 ml-1">
+            <label className="block text-[12px] font-semibold text-(--sw-text-secondary) mb-1.5 ml-1">
               CPF
             </label>
             <div className="relative">
               <User
-                className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--sw-text-muted)]"
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-(--sw-text-muted)"
                 size={17}
               />
               <input
@@ -109,12 +109,12 @@ export default function LoginPage() {
           </div>
 
           <div>
-            <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1.5 ml-1">
+            <label className="block text-[12px] font-semibold text-(--sw-text-secondary) mb-1.5 ml-1">
               Senha
             </label>
             <div className="relative">
               <Lock
-                className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--sw-text-muted)]"
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-(--sw-text-muted)"
                 size={17}
               />
               <input
@@ -138,11 +138,11 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <p className="text-center text-[13px] text-[var(--sw-text-secondary)] mt-6">
+        <p className="text-center text-[13px] text-(--sw-text-secondary) mt-6">
           Ainda não tem conta?{' '}
           <Link
             href="/register"
-            className="text-[var(--sw-blue)] hover:underline font-semibold"
+            className="text-(--sw-blue) hover:underline font-semibold"
           >
             Abrir conta
           </Link>

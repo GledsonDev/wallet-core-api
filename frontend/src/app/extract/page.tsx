@@ -53,11 +53,11 @@ function formatDate(raw?: string) {
 function statusPill(status: string) {
   switch (status) {
     case 'COMPLETED':
-      return 'bg-[var(--sw-success-bg)] text-[var(--sw-success)]';
+      return 'bg-(--sw-success-bg) text-(--sw-success)';
     case 'FAILED':
-      return 'bg-[var(--sw-danger-bg)] text-[var(--sw-danger)]';
+      return 'bg-(--sw-danger-bg) text-(--sw-danger)';
     default:
-      return 'bg-[var(--sw-warning-bg)] text-[var(--sw-warning)]';
+      return 'bg-(--sw-warning-bg) text-(--sw-warning)';
   }
 }
 
@@ -217,15 +217,15 @@ export default function ExtractPage() {
         <div className="space-y-1.5">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--sw-text-secondary)] hover:text-[var(--sw-text)] transition-colors"
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-(--sw-text-secondary) hover:text-(--sw-text) transition-colors"
           >
             <ArrowLeft size={15} />
             Voltar ao início
           </Link>
-          <h1 className="text-[28px] font-bold tracking-tight text-[var(--sw-text)]">
+          <h1 className="text-[28px] font-bold tracking-tight text-(--sw-text)">
             Extrato &amp; Livro-Razão
           </h1>
-          <p className="text-[13px] text-[var(--sw-text-secondary)]">
+          <p className="text-[13px] text-(--sw-text-secondary)">
             Consulte lançamentos, identifique pagador/recebedor e emita comprovantes em PDF.
           </p>
         </div>
@@ -260,26 +260,26 @@ export default function ExtractPage() {
 
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="samsung-card p-6">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sw-text-muted)]">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-(--sw-text-muted)">
             Entradas válidas
           </p>
-          <p className="text-[24px] font-bold text-[var(--sw-success)] tabular-nums mt-1.5">
+          <p className="text-[24px] font-bold text-(--sw-success) tabular-nums mt-1.5">
             + {formatBRL(summary.totalCredit)}
           </p>
         </div>
         <div className="samsung-card p-6">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sw-text-muted)]">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-(--sw-text-muted)">
             Saídas válidas
           </p>
-          <p className="text-[24px] font-bold text-[var(--sw-text)] tabular-nums mt-1.5">
+          <p className="text-[24px] font-bold text-(--sw-text) tabular-nums mt-1.5">
             - {formatBRL(summary.totalDebit)}
           </p>
         </div>
         <div className="samsung-card p-6">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sw-text-muted)]">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-(--sw-text-muted)">
             Saldo líquido
           </p>
-          <p className="text-[24px] font-bold text-[var(--sw-blue)] tabular-nums mt-1.5">
+          <p className="text-[24px] font-bold text-(--sw-blue) tabular-nums mt-1.5">
             {formatBRL(summary.net)}
           </p>
         </div>
@@ -289,7 +289,7 @@ export default function ExtractPage() {
         <div className="relative flex-1">
           <Search
             size={16}
-            className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--sw-text-muted)]"
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-(--sw-text-muted)"
           />
           <input
             type="text"
@@ -329,9 +329,9 @@ export default function ExtractPage() {
       </section>
 
       <section className="samsung-card overflow-hidden">
-        <div className="px-6 py-4 border-b border-[var(--sw-border)] flex items-center justify-between">
-          <h2 className="text-[15px] font-bold text-[var(--sw-text)]">Lançamentos</h2>
-          <span className="text-[12px] text-[var(--sw-text-muted)] tabular-nums">
+        <div className="px-6 py-4 border-b border-(--sw-border) flex items-center justify-between">
+          <h2 className="text-[15px] font-bold text-(--sw-text)">Lançamentos</h2>
+          <span className="text-[12px] text-(--sw-text-muted) tabular-nums">
             {filteredItems.length} {filteredItems.length === 1 ? 'registro' : 'registros'}
           </span>
         </div>
@@ -341,19 +341,19 @@ export default function ExtractPage() {
             {[1, 2, 3, 4].map((i) => (
               <div
                 key={i}
-                className="h-14 rounded-2xl bg-[var(--sw-surface-muted)] animate-pulse"
+                className="h-14 rounded-2xl bg-(--sw-surface-muted) animate-pulse"
               />
             ))}
           </div>
         ) : filteredItems.length === 0 ? (
-          <div className="p-12 text-center text-[13px] text-[var(--sw-text-muted)]">
+          <div className="p-12 text-center text-[13px] text-(--sw-text-muted)">
             Nenhum lançamento encontrado com os filtros aplicados.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[var(--sw-border)] text-[11px] font-semibold uppercase tracking-wider text-[var(--sw-text-muted)] bg-[var(--sw-surface-muted)]">
+                <tr className="border-b border-(--sw-border) text-[11px] font-semibold uppercase tracking-wider text-(--sw-text-muted) bg-(--sw-surface-muted)">
                   <th className="py-3.5 px-6">Operação / Contraparte</th>
                   <th className="py-3.5 px-4">Status</th>
                   <th className="py-3.5 px-4">EndToEndId / Ref.</th>
@@ -362,7 +362,7 @@ export default function ExtractPage() {
                   <th className="py-3.5 px-6 text-right">Comprovante</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--sw-border)] text-[13px]">
+              <tbody className="divide-y divide-(--sw-border) text-[13px]">
                 {filteredItems.map((tx, idx) => {
                   const txType = (tx.type ?? '').toUpperCase();
                   const isCredit = txType === 'CREDIT' || txType === 'DEPOSIT';
@@ -372,15 +372,15 @@ export default function ExtractPage() {
                   return (
                     <tr
                       key={tx.id ?? idx}
-                      className="hover:bg-[var(--sw-surface-muted)] transition-colors"
+                      className="hover:bg-(--sw-surface-muted) transition-colors"
                     >
                       <td className="py-4 px-6">
                         <div className="flex items-center gap-3">
                           <span
                             className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
                               isCredit
-                                ? 'bg-[var(--sw-success-bg)] text-[var(--sw-success)]'
-                                : 'bg-[var(--sw-surface-muted)] text-[var(--sw-text)]'
+                                ? 'bg-(--sw-success-bg) text-(--sw-success)'
+                                : 'bg-(--sw-surface-muted) text-(--sw-text)'
                             }`}
                           >
                             {isCredit ? (
@@ -390,14 +390,14 @@ export default function ExtractPage() {
                             )}
                           </span>
                           <div className="min-w-0">
-                            <p className="font-semibold text-[var(--sw-text)] truncate">
+                            <p className="font-semibold text-(--sw-text) truncate">
                               {tx.counterpartyName
                                 ? `${isCredit ? 'De' : 'Para'} ${tx.counterpartyName}`
                                 : isCredit
                                 ? 'Depósito em conta'
                                 : 'Débito em conta'}
                             </p>
-                            <p className="text-[11px] text-[var(--sw-text-muted)] truncate tabular-nums">
+                            <p className="text-[11px] text-(--sw-text-muted) truncate tabular-nums">
                               {tx.counterpartyDocumentMasked
                                 ? `${tx.counterpartyDocumentMasked}`
                                 : tx.infoPagador || (isCredit ? 'Crédito assíncrono' : 'Liquidação interna')}
@@ -416,17 +416,17 @@ export default function ExtractPage() {
                         </span>
                       </td>
 
-                      <td className="py-4 px-4 font-mono text-[11px] text-[var(--sw-text-secondary)] max-w-[190px] truncate">
+                      <td className="py-4 px-4 font-mono text-[11px] text-(--sw-text-secondary) max-w-[190px] truncate">
                         {tx.endToEndId || tx.idempotencyKey || '—'}
                       </td>
 
-                      <td className="py-4 px-4 text-[var(--sw-text-secondary)] whitespace-nowrap tabular-nums text-[12px]">
+                      <td className="py-4 px-4 text-(--sw-text-secondary) whitespace-nowrap tabular-nums text-[12px]">
                         {formatDate(tx.createdAt)}
                       </td>
 
                       <td
                         className={`py-4 px-4 text-right font-bold whitespace-nowrap tabular-nums ${
-                          isCredit ? 'text-[var(--sw-success)]' : 'text-[var(--sw-text)]'
+                          isCredit ? 'text-(--sw-success)' : 'text-(--sw-text)'
                         }`}
                       >
                         {isCredit ? '+' : '-'} {formatBRL(amount)}

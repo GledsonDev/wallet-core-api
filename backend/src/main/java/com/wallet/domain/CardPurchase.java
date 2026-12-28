@@ -13,6 +13,16 @@ public class CardPurchase extends PanacheEntityBase {
     @Id
     public UUID id = UUID.randomUUID();
 
+    @Column(name = "card_last4", length = 8)
+    public String cardLast4;
+
+    /** Físico | Virtual Recorrente | Virtual 24h */
+    @Column(name = "card_label", length = 40)
+    public String cardLabel;
+
+    @Column(name = "points_earned")
+    public Integer pointsEarned = 0;
+
     @Column(name = "account_id", nullable = false)
     public UUID accountId;
 

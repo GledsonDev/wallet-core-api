@@ -89,7 +89,6 @@ export default function ProfilePage() {
     setProfileErr('');
     try {
       const res = await api.put<AccountMe>('/accounts/me', {
-        ownerName: ownerName.trim(),
         email: email.trim(),
         phone: phone.trim(),
       });
@@ -156,8 +155,8 @@ export default function ProfilePage() {
   if (loading) {
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-8 py-8 space-y-4">
-        <div className="samsung-card h-36 animate-pulse bg-[var(--sw-surface-muted)]" />
-        <div className="samsung-card h-64 animate-pulse bg-[var(--sw-surface-muted)]" />
+        <div className="samsung-card h-36 animate-pulse bg-(--sw-surface-muted)" />
+        <div className="samsung-card h-64 animate-pulse bg-(--sw-surface-muted)" />
       </div>
     );
   }
@@ -167,15 +166,15 @@ export default function ProfilePage() {
       <header className="space-y-1.5">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[var(--sw-text-secondary)] hover:text-[var(--sw-text)] transition-colors"
+          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-(--sw-text-secondary) hover:text-(--sw-text) transition-colors"
         >
           <ArrowLeft size={15} />
           Voltar ao início
         </Link>
-        <h1 className="text-[28px] font-bold tracking-tight text-[var(--sw-text)]">
+        <h1 className="text-[28px] font-bold tracking-tight text-(--sw-text)">
           Perfil &amp; Gestão da Conta
         </h1>
-        <p className="text-[13px] text-[var(--sw-text-secondary)]">
+        <p className="text-[13px] text-(--sw-text-secondary)">
           Atualize seus dados cadastrais, altere sua senha ou encerre sua conta.
         </p>
       </header>
@@ -183,32 +182,32 @@ export default function ProfilePage() {
       {/* Resumo Institucional */}
       <section className="samsung-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
-          <div className="w-12 h-12 rounded-full bg-[var(--sw-blue-soft)] text-[var(--sw-blue)] flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-full bg-(--sw-blue-soft) text-(--sw-blue) flex items-center justify-center shrink-0">
             <UserCircle2 size={28} />
           </div>
           <div className="min-w-0">
-            <p className="text-[18px] font-bold text-[var(--sw-text)] truncate">
+            <p className="text-[18px] font-bold text-(--sw-text) truncate">
               {account?.ownerName}
             </p>
-            <p className="text-[12px] text-[var(--sw-text-secondary)] tabular-nums">
+            <p className="text-[12px] text-(--sw-text-secondary) tabular-nums">
               {account?.institutionName || '999 - Banco Samsung Brasil S.A.'} · Ag.{' '}
               {account?.branch || '0001'} · Conta {account?.accountNumber || '—'}
             </p>
-            <p className="text-[11px] text-[var(--sw-text-muted)] tabular-nums mt-0.5">
+            <p className="text-[11px] text-(--sw-text-muted) tabular-nums mt-0.5">
               CPF: {account?.documentMasked || '***.***.***-**'}
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap sm:flex-col items-start sm:items-end gap-1.5 shrink-0">
-          <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--sw-success-bg)] text-[var(--sw-success)]">
+          <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-(--sw-success-bg) text-(--sw-success)">
             {account?.status || 'ACTIVE'}
           </span>
-          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--sw-blue)] tabular-nums">
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-(--sw-blue) tabular-nums">
             <Award size={14} />
             {(account?.rewardsPoints ?? 0).toLocaleString('pt-BR')} pts Rewards
           </span>
-          <span className="text-[12px] font-bold tabular-nums text-[var(--sw-text)]">
+          <span className="text-[12px] font-bold tabular-nums text-(--sw-text)">
             Saldo: {formatBRL(Number(account?.balance ?? 0))}
           </span>
         </div>
@@ -216,7 +215,7 @@ export default function ProfilePage() {
 
       {/* Editar Dados */}
       <section className="samsung-card p-6 sm:p-7 space-y-4">
-        <h2 className="text-[17px] font-bold text-[var(--sw-text)]">
+        <h2 className="text-[17px] font-bold text-(--sw-text)">
           Dados cadastrais
         </h2>
         {profileMsg && (
@@ -231,20 +230,20 @@ export default function ProfilePage() {
         <form onSubmit={handleSaveProfile} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="sm:col-span-2">
-              <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1.5 ml-1">
+              <label className="block text-[12px] font-semibold text-(--sw-text-secondary) mb-1.5 ml-1">
                 Nome completo
               </label>
               <input
                 type="text"
-                required
+                disabled
                 value={ownerName}
                 onChange={(e) => setOwnerName(e.target.value)}
-                className="w-full sw-input rounded-2xl px-4 py-3 text-[14px]"
+                className="w-full sw-input rounded-2xl px-4 py-3 text-[14px] opacity-70 cursor-not-allowed"
               />
             </div>
 
             <div>
-              <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1.5 ml-1">
+              <label className="block text-[12px] font-semibold text-(--sw-text-secondary) mb-1.5 ml-1">
                 E-mail
               </label>
               <input
@@ -257,7 +256,7 @@ export default function ProfilePage() {
             </div>
 
             <div>
-              <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1.5 ml-1">
+              <label className="block text-[12px] font-semibold text-(--sw-text-secondary) mb-1.5 ml-1">
                 Telefone
               </label>
               <input
@@ -284,8 +283,8 @@ export default function ProfilePage() {
       {/* Alterar Senha */}
       <section className="samsung-card p-6 sm:p-7 space-y-4">
         <div className="flex items-center gap-2">
-          <KeyRound size={18} className="text-[var(--sw-blue)]" />
-          <h2 className="text-[17px] font-bold text-[var(--sw-text)]">Alterar senha</h2>
+          <KeyRound size={18} className="text-(--sw-blue)" />
+          <h2 className="text-[17px] font-bold text-(--sw-text)">Alterar senha</h2>
         </div>
 
         {pwdMsg && (
@@ -335,14 +334,14 @@ export default function ProfilePage() {
       </section>
 
       {/* Zona de Perigo: Encerramento */}
-      <section className="samsung-card p-6 sm:p-7 space-y-4 border-[var(--sw-danger-border)]">
+      <section className="samsung-card p-6 sm:p-7 space-y-4 border-(--sw-danger-border)">
         <div className="flex items-start gap-3">
-          <AlertTriangle size={20} className="text-[var(--sw-danger)] shrink-0 mt-0.5" />
+          <AlertTriangle size={20} className="text-(--sw-danger) shrink-0 mt-0.5" />
           <div>
-            <h2 className="text-[17px] font-bold text-[var(--sw-danger)]">
+            <h2 className="text-[17px] font-bold text-(--sw-danger)">
               Encerrar conta e cancelar cartões
             </h2>
-            <p className="text-[12px] text-[var(--sw-text-secondary)] mt-1 leading-relaxed">
+            <p className="text-[12px] text-(--sw-text-secondary) mt-1 leading-relaxed">
               Esta ação encerra a conta no Banco Samsung Brasil S.A., cancela automaticamente todos os cartões vinculados e remove suas chaves Pix do DICT. O saldo precisa estar em <strong>R$ 0,00</strong>.
             </p>
           </div>
@@ -372,7 +371,7 @@ export default function ProfilePage() {
             />
           </div>
 
-          <label className="flex items-center gap-2.5 text-[12px] text-[var(--sw-text-secondary)] cursor-pointer">
+          <label className="flex items-center gap-2.5 text-[12px] text-(--sw-text-secondary) cursor-pointer">
             <input
               type="checkbox"
               checked={confirmClose}

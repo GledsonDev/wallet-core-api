@@ -4,464 +4,634 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  ArrowDownLeft,
+  AlertTriangle,
   ArrowUpRight,
   Award,
-  Barcode,
+  ChevronLeft,
   ChevronRight,
   CreditCard,
   Eye,
   EyeOff,
-  HandCoins,
+  Flag,
   History,
-  Plus,
+  Landmark,
+  Lock,
+  Package,
+  ReceiptText,
+  RefreshCw,
   Send,
-  UserCog,
-  Wallet,
-  X,
+  Shield,
+  TrendingUp,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { SamsungLoader } from '@/components/SamsungLoader';
 import { SamsungLogo } from '@/components/SamsungLogo';
+import { VisaLogo } from '@/components/VisaLogo';
+import { MiniAreaChart } from '@/components/MiniAreaChart';
+import { cardGradient, tierLabel } from '@/lib/cardTiers';
 
-interface AccountMe {
+interface HomeCardSummary {
   id: string;
+  nickname?: string;
+  brand?: string;
+  tier?: string;
+  external?: boolean;
+  issuerName?: string;
+  cardNumberMasked?: string;
+  holderName?: string;
+  status?: string;
+  deliveryStatus?: string;
+  trackingCode?: string;
+  dueDay?: number | null;
+  creditLimit: number;
+  usedLimit: number;
+  availableLimit: number;
+  hasClosedInvoice: boolean;
+  closedInvoiceMonth?: string;
+  closedInvoiceTotal?: number;
+  closedInvoiceDueDate?: string;
+  closedInvoiceOverdue?: boolean;
+  openInvoiceMonth?: string;
+  openInvoiceTotal?: number;
+}
+
+interface HomeInvestmentItem {
+  id: string;
+  productName: string;
+  issuer: string;
+  assetClass: string;
+  grossValue: number;
+  netValue: number;
+  annualYieldRate: number;
+  monthlySeries: { label: string; value: number }[];
+}
+
+interface ClosedHighlight {
+  cardId: string;
+  cardTitle: string;
+  cardNumberMasked: string;
+  referenceMonth: string;
+  remainingAmount: number;
+  minimumPayment: number;
+  dueDate: string;
+  overdue: boolean;
+  itemsCount: number;
+}
+
+interface OverviewResponse {
   ownerName: string;
   balance: number;
-  status: string;
-  email?: string;
-  phone?: string;
-  rewardsPoints?: number;
+  blockedBalance: number;
+  rewardsPoints: number;
+  daysOverdue: number;
+  openDisputesCount: number;
+  closedInvoicesHighlight: ClosedHighlight[];
+  cards: {
+    count: number;
+    totalLimit: number;
+    totalUsed: number;
+    totalAvailable: number;
+    currentInvoicesTotal: number;
+    closedInvoicesTotal: number;
+    items: HomeCardSummary[];
+  };
+  credit: {
+    creditScore: number;
+    scoreBand: string;
+    overdraftEnabled: boolean;
+    overdraftEligible: boolean;
+    overdraftPreApproved: number;
+    overdraftLimit: number;
+    overdraftUsed: number;
+    overdraftAvailable: number;
+    activeContractsCount: number;
+    totalDebtBalance: number;
+    totalBankAvailable: number;
+    creditBlockedByDelinquency: boolean;
+  };
+  investments: {
+    investorProfile?: string | null;
+    totalValue: number;
+    totalNetValue: number;
+    fixedIncomeTotal: number;
+    variableIncomeTotal: number;
+    investbackTotal: number;
+    cdbLimitTotal: number;
+    positionsCount: number;
+    items: HomeInvestmentItem[];
+  };
+  insurances: {
+    activeCount: number;
+    totalMonthlyPremium: number;
+    totalCoverage: number;
+  };
 }
 
-interface TransactionItem {
-  id?: string;
-  type?: string;
-  amount?: number;
-  status?: string;
-  endToEndId?: string;
-  counterpartyName?: string;
-  createdAt?: string;
+function formatBRL(v: number) {
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
 }
 
-function formatBRL(value: number) {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  }).format(value);
-}
-
-function formatDate(raw?: string) {
+function formatShortDate(raw?: string) {
   if (!raw) return '—';
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) return raw;
-  return new Intl.DateTimeFormat('pt-BR', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(d);
+  const d = new Date(raw.length === 10 ? `${raw}T12:00:00` : raw);
+  return Number.isNaN(d.getTime())
+    ? raw
+    : new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(d);
 }
 
-export default function DashboardPage() {
+function formatMonth(ym?: string) {
+  if (!ym || !ym.includes('-')) return ym || '—';
+  const [y, m] = ym.split('-');
+  return new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(
+    new Date(Number(y), Number(m) - 1, 1)
+  );
+}
+
+export default function HomePage() {
   const router = useRouter();
-  const [account, setAccount] = useState<AccountMe | null>(null);
-  const [statement, setStatement] = useState<TransactionItem[]>([]);
+  const [data, setData] = useState<OverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [showBalance, setShowBalance] = useState(true);
-  const [error, setError] = useState('');
+  const [hideValues, setHideValues] = useState(false);
+  const [cardIdx, setCardIdx] = useState(0);
+  const [invIdx, setInvIdx] = useState(0);
 
-  const [depositOpen, setDepositOpen] = useState(false);
-  const [depositAmount, setDepositAmount] = useState('');
-  const [depositBusy, setDepositBusy] = useState(false);
-  const [depositMessage, setDepositMessage] = useState('');
-
-  async function loadData() {
-    setError('');
+  async function loadOverview() {
+    setLoading(true);
     try {
-      const [meRes, stmtRes] = await Promise.all([
-        api.get<AccountMe>('/accounts/me'),
-        api.get<TransactionItem[]>('/accounts/statement'),
-      ]);
-      setAccount(meRes.data);
-      const list = Array.isArray(stmtRes.data) ? stmtRes.data : [];
-      list.sort((a, b) => {
-        const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return tb - ta;
+      const res = await api.get<OverviewResponse>('/accounts/overview');
+      setData(res.data);
+      setCardIdx((prev) => {
+        const len = res.data?.cards?.items?.length || 0;
+        return len === 0 ? 0 : Math.min(prev, len - 1);
       });
-      setStatement(list);
+      setInvIdx((prev) => {
+        const len = res.data?.investments?.items?.length || 0;
+        return len === 0 ? 0 : Math.min(prev, len - 1);
+      });
     } catch (err: any) {
-      if (err.response?.status === 401) {
-        router.replace('/login');
-      } else {
-        setError('Não foi possível sincronizar os dados da conta.');
-      }
+      if (err.response?.status === 401) router.replace('/login');
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    const token = localStorage.getItem('wallet_token');
-    if (!token) {
+    if (!localStorage.getItem('wallet_token')) {
       router.replace('/login');
       return;
     }
-    loadData();
+    loadOverview();
   }, [router]);
 
-  async function handleDeposit(e: React.FormEvent) {
-    e.preventDefault();
-    const numeric = Number(depositAmount.replace(',', '.'));
-    if (!Number.isFinite(numeric) || numeric <= 0) {
-      setDepositMessage('Informe um valor válido maior que zero.');
-      return;
-    }
+  const show = (val: number) => (hideValues ? 'R$ •••••' : formatBRL(val));
+  const firstName = data?.ownerName?.trim().split(/\s+/)[0] || 'Cliente';
+  const cardList = data?.cards?.items || [];
+  const activeCard = cardList[cardIdx] || null;
+  const invList = data?.investments?.items || [];
+  const activeInv = invList[invIdx] || null;
 
-    setDepositBusy(true);
-    setDepositMessage('');
-    try {
-      await api.post('/transactions', {
-        amount: numeric,
-        type: 'CREDIT',
-        idempotencyKey: crypto.randomUUID(),
-      });
-      setDepositAmount('');
-      setDepositOpen(false);
-      setTimeout(() => loadData(), 1000);
-    } catch (err: any) {
-      setDepositMessage(
-        err.response?.data?.message ||
-          (typeof err.response?.data === 'string' ? err.response.data : null) ||
-          'Erro ao enfileirar depósito.'
-      );
-    } finally {
-      setDepositBusy(false);
-    }
-  }
-
-  const recent = statement.slice(0, 6);
-  const rewards =
-    typeof account?.rewardsPoints === 'number'
-      ? account.rewardsPoints
-      : statement.length * 25;
+  const totalUsedPct =
+    data && data.cards.totalLimit > 0
+      ? Math.min(100, Math.round((data.cards.totalUsed / data.cards.totalLimit) * 100))
+      : 0;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-8 py-8 space-y-8">
-      {/* Cabeçalho Institucional Limpo */}
-      <header className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+    <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 py-8 space-y-6 sw-fade-in">
+      <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <SamsungLogo className="h-3 w-auto" />
-            <span className="text-[12px] font-semibold text-[var(--sw-text-secondary)]">
-              · 999 - Banco Samsung Brasil S.A.
-            </span>
-          </div>
-          <h1 className="text-[28px] sm:text-[34px] font-bold tracking-tight mt-1.5 leading-tight">
-            {loading
-              ? 'Carregando carteira...'
-              : `Olá, ${account?.ownerName?.split(' ')[0] || 'Titular'}`}
+          <p className="text-[12px] font-semibold uppercase tracking-wider text-(--sw-blue)">
+            Banco Samsung
+          </p>
+          <h1 className="text-[28px] lg:text-[32px] font-bold tracking-tight text-(--sw-text)">
+            Olá, {firstName}
           </h1>
+          <p className="text-[13px] text-(--sw-text-secondary)">
+            Acompanhe sua conta, cartões, investimentos e proteções em um só lugar.
+          </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setDepositMessage('');
-            setDepositOpen(true);
-          }}
-          className="samsung-btn-primary inline-flex items-center justify-center gap-2 px-5 py-3 text-[13px] font-semibold cursor-pointer self-start sm:self-auto"
-        >
-          <Plus size={16} />
-          Adicionar saldo
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setHideValues((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 samsung-btn-outline text-[12.5px] font-semibold cursor-pointer"
+          >
+            {hideValues ? <Eye size={15} /> : <EyeOff size={15} />}
+            {hideValues ? 'Mostrar valores' : 'Ocultar'}
+          </button>
+          <button
+            type="button"
+            onClick={loadOverview}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 samsung-btn-outline text-[12.5px] font-semibold cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+            Atualizar
+          </button>
+        </div>
       </header>
 
-      {error && (
-        <div className="p-4 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-[#C81E1E] text-[13px]">
-          {error}
+      {loading || !data ? (
+        <div className="samsung-card py-16">
+          <SamsungLoader label="Carregando sua conta..." />
         </div>
-      )}
-
-      {/* Grid Principal: Saldo + Resumo do Usuário */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Card Saldo & Ações */}
-        <div className="samsung-card lg:col-span-2 p-7 flex flex-col justify-between gap-6">
-          <div className="flex items-start justify-between">
-            <div>
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--sw-text-muted)]">
-                Saldo em conta · Ag. 0001
-              </span>
-              <p className="text-[36px] sm:text-[44px] font-bold tracking-tight tabular-nums mt-1 leading-none">
-                {loading
-                  ? '—'
-                  : showBalance
-                  ? formatBRL(Number(account?.balance ?? 0))
-                  : 'R$ ••••••'}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowBalance((v) => !v)}
-              aria-label={showBalance ? 'Ocultar saldo' : 'Mostrar saldo'}
-              className="p-2.5 rounded-full bg-[var(--sw-surface-muted)] hover:opacity-80 text-[var(--sw-text)] transition-opacity cursor-pointer"
-            >
-              {showBalance ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
-          </div>
-
-          {/* Atalhos Rápidos */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <Link
-              href="/pix"
-              className="flex flex-col items-start gap-2 p-3.5 rounded-2xl bg-[var(--sw-surface-muted)] hover:opacity-85 transition-opacity"
-            >
-              <span className="w-9 h-9 rounded-full bg-[var(--sw-blue)] text-white flex items-center justify-center">
-                <Send size={16} />
-              </span>
-              <span className="text-[13px] font-bold">Pix &amp; Crédito</span>
-            </Link>
-
-            <Link
-              href="/cards"
-              className="flex flex-col items-start gap-2 p-3.5 rounded-2xl bg-[var(--sw-surface-muted)] hover:opacity-85 transition-opacity"
-            >
-              <span className="w-9 h-9 rounded-full bg-[var(--sw-btn-bg)] text-[var(--sw-btn-text)] flex items-center justify-center">
-                <Wallet size={16} />
-              </span>
-              <span className="text-[13px] font-bold">Carteira &amp; Cartões</span>
-            </Link>
-
-            <Link
-              href="/services"
-              className="flex flex-col items-start gap-2 p-3.5 rounded-2xl bg-[var(--sw-surface-muted)] hover:opacity-85 transition-opacity"
-            >
-              <span className="w-9 h-9 rounded-full bg-[var(--sw-btn-bg)] text-[var(--sw-btn-text)] flex items-center justify-center">
-                <Barcode size={16} />
-              </span>
-              <span className="text-[13px] font-bold">Pagar Boleto</span>
-            </Link>
-
-            <Link
-              href="/services?tab=loans"
-              className="flex flex-col items-start gap-2 p-3.5 rounded-2xl bg-[var(--sw-surface-muted)] hover:opacity-85 transition-opacity"
-            >
-              <span className="w-9 h-9 rounded-full bg-[var(--sw-btn-bg)] text-[var(--sw-btn-text)] flex items-center justify-center">
-                <HandCoins size={16} />
-              </span>
-              <span className="text-[13px] font-bold">Empréstimos</span>
-            </Link>
-          </div>
-        </div>
-
-        {/* Card Resumo do Usuário + Samsung Rewards */}
-        <div className="samsung-card p-6 flex flex-col justify-between gap-5">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--sw-text-muted)]">
-                Dados do titular
-              </span>
-              <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-[#EBF7F4] text-[#0D7A5F]">
-                {account?.status || 'ACTIVE'}
-              </span>
-            </div>
-
-            <div>
-              <p className="text-[16px] font-bold truncate">
-                {account?.ownerName || '—'}
-              </p>
-              <p className="text-[12px] text-[var(--sw-text-secondary)] mt-0.5">
-                999 - Banco Samsung Brasil S.A. · Ag. 0001
-              </p>
-              {account?.email && (
-                <p className="text-[11px] text-[var(--sw-text-muted)] truncate mt-0.5">
-                  {account.email}
-                </p>
-              )}
-            </div>
-
-            {/* Samsung Rewards resumo */}
-            <div className="rounded-2xl bg-[var(--sw-surface-muted)] p-3.5 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <Award size={18} className="text-[var(--sw-blue)] shrink-0" />
-                <div>
-                  <p className="text-[11px] font-semibold text-[var(--sw-text-secondary)]">
-                    Samsung Rewards
-                  </p>
-                  <p className="text-[15px] font-bold tabular-nums">
-                    {rewards.toLocaleString('pt-BR')} pts
-                  </p>
-                </div>
-              </div>
-              <Link
-                href="/cards?tab=passes"
-                className="text-[11px] font-semibold text-[var(--sw-blue)] hover:underline"
-              >
-                Resgatar
-              </Link>
-            </div>
-          </div>
-
-          <Link
-            href="/profile"
-            className="w-full inline-flex items-center justify-between px-4 py-2.5 rounded-full border border-[var(--sw-border)] hover:bg-[var(--sw-surface-muted)] text-[12px] font-semibold transition-colors"
-          >
-            <span className="inline-flex items-center gap-2">
-              <UserCog size={15} className="text-[var(--sw-blue)]" />
-              Gerenciar perfil e conta
-            </span>
-            <ChevronRight size={15} />
-          </Link>
-        </div>
-      </section>
-
-      {/* Movimentações Recentes */}
-      <section className="samsung-card overflow-hidden">
-        <div className="px-6 py-5 border-b border-[var(--sw-border)] flex items-center justify-between">
-          <div>
-            <h2 className="text-[16px] font-bold">Movimentações recentes</h2>
-            <p className="text-[12px] text-[var(--sw-text-muted)] mt-0.5">
-              Clique em qualquer lançamento para abrir o comprovante oficial.
-            </p>
-          </div>
-          <Link
-            href="/extract"
-            className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--sw-blue)] hover:underline"
-          >
-            <History size={14} />
-            Ver extrato completo
-          </Link>
-        </div>
-
-        {loading ? (
-          <div className="p-6 space-y-3">
-            {[1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-14 rounded-2xl bg-[var(--sw-surface-muted)] animate-pulse"
-              />
-            ))}
-          </div>
-        ) : recent.length === 0 ? (
-          <div className="p-12 text-center text-[13px] text-[var(--sw-text-muted)]">
-            Nenhuma movimentação registrada ainda.
-          </div>
-        ) : (
-          <ul className="divide-y divide-[var(--sw-border)]">
-            {recent.map((tx, idx) => {
-              const isCredit =
-                (tx.type ?? '').toUpperCase() === 'CREDIT' ||
-                (tx.type ?? '').toUpperCase() === 'DEPOSIT';
-              const amount = Math.abs(Number(tx.amount ?? 0));
-              const row = (
-                <div className="px-6 py-4 flex items-center justify-between gap-4 hover:bg-[var(--sw-surface-muted)]/60 transition-colors">
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <span
-                      className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
-                        isCredit
-                          ? 'bg-[#EBF7F4] text-[#0D7A5F]'
-                          : 'bg-[var(--sw-surface-muted)] text-[var(--sw-text)]'
-                      }`}
-                    >
-                      {isCredit ? (
-                        <ArrowDownLeft size={18} />
-                      ) : (
-                        <ArrowUpRight size={18} />
-                      )}
+      ) : (
+        <>
+          {/* DESTAQUE DE FATURA FECHADA / VENCIDA */}
+          {data.closedInvoicesHighlight && data.closedInvoicesHighlight.length > 0 && (
+            <section className="space-y-3">
+              {data.closedInvoicesHighlight.map((hl) => (
+                <div
+                  key={`${hl.cardId}-${hl.referenceMonth}`}
+                  className={`rounded-3xl p-5 border flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+                    hl.overdue
+                      ? 'sw-alert-danger border-(--sw-danger)'
+                      : 'bg-(--sw-blue-soft) border-(--sw-blue)/30 text-(--sw-text)'
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <span className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${hl.overdue ? 'bg-(--sw-danger) text-white' : 'bg-(--sw-blue) text-white'}`}>
+                      <ReceiptText size={19} />
                     </span>
-                    <div className="min-w-0">
-                      <p className="text-[14px] font-semibold truncate">
-                        {tx.counterpartyName
-                          ? `${isCredit ? 'De' : 'Para'} ${tx.counterpartyName}`
-                          : isCredit
-                          ? 'Crédito / Depósito'
-                          : 'Débito / Pagamento'}
+                    <div className="space-y-0.5">
+                      <p className="text-[11px] font-bold uppercase tracking-wider">
+                        {hl.overdue ? 'Fatura em atraso' : 'Fatura fechada pronta para pagamento'}
                       </p>
-                      <p className="text-[11px] text-[var(--sw-text-muted)] truncate tabular-nums">
-                        {formatDate(tx.createdAt)}
-                        {tx.endToEndId ? ` · ${tx.endToEndId}` : ''}
+                      <h2 className="text-[16px] font-bold capitalize">
+                        {hl.cardTitle} ({hl.cardNumberMasked}) · {formatMonth(hl.referenceMonth)}
+                      </h2>
+                      <p className="text-[12.5px] opacity-85 tabular-nums">
+                        Vencimento: <strong>{formatShortDate(hl.dueDate)}</strong> · Mínimo: <strong>{show(hl.minimumPayment)}</strong> · {hl.itemsCount} compra(s)
                       </p>
                     </div>
                   </div>
 
-                  <div className="text-right shrink-0">
-                    <p
-                      className={`text-[14px] font-bold tabular-nums ${
-                        isCredit ? 'text-[#0D7A5F]' : ''
-                      }`}
-                    >
-                      {isCredit ? '+' : '-'} {formatBRL(amount)}
+                  <div className="flex flex-wrap items-center gap-3 self-end lg:self-center">
+                    <div className="text-right">
+                      <p className="text-[10px] uppercase font-semibold opacity-75">Valor da fatura</p>
+                      <p className="text-[24px] font-extrabold tabular-nums">{show(hl.remainingAmount)}</p>
+                    </div>
+                    <Link href={`/cards/${hl.cardId}`} className="samsung-btn-blue px-5 py-2.5 text-[13px] font-semibold whitespace-nowrap">
+                      Pagar e ver compras
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
+
+          {data.credit.creditBlockedByDelinquency && (
+            <div className="p-4 rounded-2xl sw-alert-danger text-[13px] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <AlertTriangle size={18} className="shrink-0" />
+                <span>Há pendências em aberto na sua conta. Regularize para restabelecer suas linhas de crédito.</span>
+              </div>
+              <Link href="/credit" className="shrink-0 font-bold underline">Ver crédito</Link>
+            </div>
+          )}
+
+          {/* CONTA CORRENTE */}
+          <section className="samsung-card p-6 lg:p-7">
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-(--sw-text-muted)">
+                  Saldo em conta
+                </p>
+                <p className="text-[36px] font-extrabold tracking-tight text-(--sw-text) tabular-nums">
+                  {show(data.balance)}
+                </p>
+                <div className="flex flex-wrap items-center gap-3 text-[12px] text-(--sw-text-secondary) tabular-nums pt-1">
+                  {Number(data.blockedBalance) > 0 && (
+                    <Link href="/disputes" className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-(--sw-warning-bg) text-(--sw-warning) font-semibold">
+                      <Lock size={12} /> Bloqueado em contestação: {show(data.blockedBalance)}
+                    </Link>
+                  )}
+
+                  {data.credit.overdraftEnabled ? (
+                    <span>
+                      Cheque Especial:{' '}
+                      <strong className="text-(--sw-text)">
+                        {show(data.credit.overdraftAvailable)} disponível
+                        {data.credit.overdraftUsed > 0 && (
+                          <span className="text-(--sw-danger)"> ({show(data.credit.overdraftUsed)} em uso)</span>
+                        )}
+                      </strong>
+                    </span>
+                  ) : data.credit.overdraftEligible ? (
+                    <Link href="/credit" className="text-(--sw-blue) font-semibold hover:underline">
+                      Cheque Especial disponível até {show(data.credit.overdraftPreApproved)}
+                    </Link>
+                  ) : null}
+
+                  <Link href="/cards?tab=passes" className="inline-flex items-center gap-1 text-(--sw-blue) font-semibold hover:underline">
+                    <Award size={13} /> {data.rewardsPoints.toLocaleString('pt-BR')} pts Samsung Rewards
+                  </Link>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2.5">
+                <Link href="/transfers" className="samsung-btn-blue inline-flex items-center gap-2 px-5 py-2.5 text-[13px] font-semibold">
+                  <Send size={14} /> Transferir
+                </Link>
+                <Link href="/pix" className="samsung-btn-outline inline-flex items-center gap-2 px-4 py-2.5 text-[13px] font-semibold">
+                  Chaves e QR Pix
+                </Link>
+                <Link href="/investments" className="samsung-btn-outline inline-flex items-center gap-2 px-4 py-2.5 text-[13px] font-semibold">
+                  <TrendingUp size={14} /> Investir
+                </Link>
+                <Link href="/extract" className="samsung-btn-outline inline-flex items-center gap-2 px-4 py-2.5 text-[13px] font-semibold">
+                  <History size={14} /> Extrato
+                </Link>
+              </div>
+            </div>
+          </section>
+
+          {/* GRID 12 COLUNAS: CARTÕES BANCO SAMSUNG + INVESTIMENTOS (COM GRÁFICO E CARROSSEL) */}
+          <section className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            {/* COLUNA ESQUERDA (7 cols): CARTÕES BANCO SAMSUNG (SEM EXTERNOS) */}
+            <div className="xl:col-span-7 samsung-card p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <CreditCard size={19} className="text-(--sw-blue)" />
+                  <h2 className="text-[17px] font-bold text-(--sw-text)">
+                    Cartões Banco Samsung ({cardList.length})
+                  </h2>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {cardList.length > 1 && (
+                    <div className="inline-flex items-center gap-1 bg-(--sw-surface-muted) rounded-full p-1">
+                      <button
+                        type="button"
+                        onClick={() => setCardIdx((i) => (i - 1 + cardList.length) % cardList.length)}
+                        className="p-1.5 rounded-full hover:bg-(--sw-surface-hover) cursor-pointer"
+                        aria-label="Cartão anterior"
+                      >
+                        <ChevronLeft size={15} />
+                      </button>
+                      <span className="text-[11px] font-bold px-2 tabular-nums text-(--sw-text-secondary)">
+                        {cardIdx + 1} / {cardList.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setCardIdx((i) => (i + 1) % cardList.length)}
+                        className="p-1.5 rounded-full hover:bg-(--sw-surface-hover) cursor-pointer"
+                        aria-label="Próximo cartão"
+                      >
+                        <ChevronRight size={15} />
+                      </button>
+                    </div>
+                  )}
+                  <Link href="/cards" className="samsung-btn-outline px-3.5 py-1.5 text-[12px] font-semibold">
+                    Ver carteira
+                  </Link>
+                </div>
+              </div>
+
+              {activeCard ? (
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+                  <Link
+                    href={`/cards/${activeCard.id}`}
+                    className={`md:col-span-6 rounded-2xl p-5 text-white flex flex-col justify-between min-h-44 sw-card-lift ${cardGradient(activeCard)}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <SamsungLogo variant="white" className="h-3 w-auto" />
+                      <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-white/15">
+                        {activeCard.deliveryStatus && activeCard.deliveryStatus !== 'ACTIVATED'
+                          ? 'Em entrega'
+                          : activeCard.hasClosedInvoice
+                          ? 'Fatura fechada'
+                          : tierLabel(activeCard.tier, false)}
+                      </span>
+                    </div>
+
+                    <div className="my-3 space-y-1">
+                      <p className="font-mono text-[14.5px] font-semibold tracking-[0.11em] tabular-nums">
+                        {activeCard.cardNumberMasked}
+                      </p>
+                      <p className="text-[11px] text-white/80 truncate">
+                        {activeCard.nickname || `Visa ${tierLabel(activeCard.tier, false)}`}
+                      </p>
+                    </div>
+
+                    <div className="flex items-end justify-between text-[11px]">
+                      <span className="truncate font-semibold">{activeCard.holderName || 'TITULAR'}</span>
+                      <VisaLogo variant="white" className="h-3 w-auto" />
+                    </div>
+                  </Link>
+
+                  <div className="md:col-span-6 space-y-3.5 tabular-nums">
+                    {activeCard.deliveryStatus && activeCard.deliveryStatus !== 'ACTIVATED' && (
+                      <div className="p-2.5 rounded-xl bg-(--sw-blue-soft) text-(--sw-blue) text-[11.5px] flex items-center gap-2 font-semibold">
+                        <Package size={14} className="shrink-0" />
+                        <span>Rastreio {activeCard.trackingCode} · Aguardando entrega/ativação</span>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase text-(--sw-text-muted)">
+                          {activeCard.hasClosedInvoice ? 'Fatura fechada' : 'Fatura atual'}
+                        </p>
+                        <p className={`text-[24px] font-extrabold ${activeCard.hasClosedInvoice ? 'text-(--sw-danger)' : 'text-(--sw-blue)'}`}>
+                          {show(activeCard.hasClosedInvoice ? Number(activeCard.closedInvoiceTotal ?? 0) : Number(activeCard.openInvoiceTotal ?? 0))}
+                        </p>
+                      </div>
+                      {activeCard.hasClosedInvoice && (
+                        <div className="text-right">
+                          <p className="text-[10px] uppercase text-(--sw-text-muted)">Fatura aberta</p>
+                          <p className="text-[13px] font-bold text-(--sw-text)">{show(Number(activeCard.openInvoiceTotal ?? 0))}</p>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-[11.5px] text-(--sw-text-secondary)">
+                        <span>
+                          Disponível:{' '}
+                          <strong className={activeCard.availableLimit < 0 ? 'text-(--sw-danger)' : 'text-(--sw-success)'}>
+                            {show(activeCard.availableLimit)}
+                          </strong>
+                        </span>
+                        <span>Limite: <strong className="text-(--sw-text)">{show(activeCard.creditLimit)}</strong></span>
+                      </div>
+                      <div className="h-2.5 rounded-full bg-(--sw-surface-muted) overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${activeCard.availableLimit < 0 ? 'bg-(--sw-danger)' : 'bg-(--sw-blue)'}`}
+                          style={{
+                            width: `${activeCard.creditLimit > 0 ? Math.min(100, Math.round((activeCard.usedLimit / activeCard.creditLimit) * 100)) : 0}%`,
+                          }}
+                        />
+                      </div>
+                      <p className="text-[11px] text-(--sw-text-muted)">
+                        Utilizado: {show(activeCard.usedLimit)}{activeCard.dueDay ? ` · Vence dia ${activeCard.dueDay}` : ''}
+                      </p>
+                    </div>
+
+                    <Link href={`/cards/${activeCard.id}`} className="block text-center samsung-btn-blue py-2 text-[12px] font-semibold">
+                      {activeCard.hasClosedInvoice ? 'Pagar fatura fechada' : 'Ver fatura e detalhes'}
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-2xl bg-(--sw-surface-muted) p-8 text-center space-y-3">
+                  <p className="text-[13px] text-(--sw-text-secondary)">Você ainda não possui um cartão Banco Samsung.</p>
+                  <Link href="/cards" className="samsung-btn-blue inline-block px-5 py-2 text-[12.5px] font-semibold">
+                    Pedir cartão Visa
+                  </Link>
+                </div>
+              )}
+
+              {/* CONSOLIDADO LOGO ABAIXO */}
+              <div className="pt-4 border-t border-(--sw-border) space-y-3">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-bold text-(--sw-text)">Total de todos os cartões Banco Samsung ({data.cards.count})</span>
+                  <span className="text-(--sw-text-muted) tabular-nums">{totalUsedPct}% utilizado</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
+                  <div className="rounded-2xl bg-(--sw-surface-muted) p-3.5">
+                    <p className="text-[10.5px] uppercase font-semibold text-(--sw-text-muted)">Limite total</p>
+                    <p className="text-[16px] font-bold text-(--sw-text) mt-0.5">{show(data.cards.totalLimit)}</p>
+                  </div>
+                  <div className="rounded-2xl bg-(--sw-surface-muted) p-3.5">
+                    <p className="text-[10.5px] uppercase font-semibold text-(--sw-text-muted)">Utilizado total</p>
+                    <p className="text-[16px] font-bold text-(--sw-text) mt-0.5">{show(data.cards.totalUsed)}</p>
+                  </div>
+                  <div className="rounded-2xl bg-(--sw-surface-muted) p-3.5">
+                    <p className="text-[10.5px] uppercase font-semibold text-(--sw-text-muted)">Disponível</p>
+                    <p className={`text-[16px] font-bold mt-0.5 ${data.cards.totalAvailable < 0 ? 'text-(--sw-danger)' : 'text-(--sw-success)'}`}>
+                      {show(data.cards.totalAvailable)}
                     </p>
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--sw-text-muted)]">
-                      {tx.status || 'COMPLETED'}
+                  </div>
+                  <div className="rounded-2xl bg-(--sw-surface-muted) p-3.5">
+                    <p className="text-[10.5px] uppercase font-semibold text-(--sw-text-muted)">Total faturas</p>
+                    <p className="text-[16px] font-bold text-(--sw-blue) mt-0.5">
+                      {show(Number(data.cards.closedInvoicesTotal || 0) + Number(data.cards.currentInvoicesTotal || 0))}
                     </p>
                   </div>
                 </div>
-              );
-
-              return (
-                <li key={tx.id ?? idx}>
-                  {tx.id ? <Link href={`/extract/${tx.id}`}>{row}</Link> : row}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      {/* Modal Depósito */}
-      {depositOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-[2px]">
-          <div className="samsung-card w-full max-w-md p-7 shadow-2xl">
-            <div className="flex items-center justify-between mb-5">
-              <div>
-                <h2 className="text-[18px] font-bold">Adicionar saldo</h2>
-                <p className="text-[12px] text-[var(--sw-text-muted)]">
-                  Crédito assíncrono via fila RabbitMQ.
-                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setDepositOpen(false)}
-                className="p-2 rounded-full hover:bg-[var(--sw-surface-muted)] cursor-pointer"
-              >
-                <X size={18} />
-              </button>
             </div>
 
-            {depositMessage && (
-              <div className="mb-4 p-3 rounded-2xl bg-[#FEF2F2] border border-[#FECACA] text-[#C81E1E] text-[12px]">
-                {depositMessage}
-              </div>
-            )}
+            {/* COLUNA DIREITA (5 cols): INVESTIMENTOS COM GRÁFICO + CARROSSEL + CRÉDITO + SEGUROS */}
+            <div className="xl:col-span-5 space-y-5">
+              {/* INVESTIMENTOS COM GRÁFICO E SELETOR RÁPIDO */}
+              <div className="samsung-card p-6 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <Link href="/investments" className="inline-flex items-center gap-2 text-[15px] font-bold text-(--sw-text) hover:text-(--sw-blue)">
+                    <TrendingUp size={18} className="text-(--sw-blue)" /> Investimentos ({invList.length})
+                  </Link>
+                  <div className="flex items-center gap-2">
+                    {invList.length > 1 && (
+                      <div className="inline-flex items-center gap-1 bg-(--sw-surface-muted) rounded-full p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setInvIdx((i) => (i - 1 + invList.length) % invList.length)}
+                          className="p-1 rounded-full hover:bg-(--sw-surface-hover) cursor-pointer"
+                          aria-label="Investimento anterior"
+                        >
+                          <ChevronLeft size={14} />
+                        </button>
+                        <span className="text-[10.5px] font-bold px-1.5 tabular-nums text-(--sw-text-secondary)">
+                          {invIdx + 1}/{invList.length}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setInvIdx((i) => (i + 1) % invList.length)}
+                          className="p-1 rounded-full hover:bg-(--sw-surface-hover) cursor-pointer"
+                          aria-label="Próximo investimento"
+                        >
+                          <ChevronRight size={14} />
+                        </button>
+                      </div>
+                    )}
+                    <Link href="/investments" className="text-[12px] font-semibold text-(--sw-blue) hover:underline">
+                      Ver carteira
+                    </Link>
+                  </div>
+                </div>
 
-            <form onSubmit={handleDeposit} className="space-y-4">
-              <div>
-                <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1.5 ml-1">
-                  Valor (R$)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  required
-                  value={depositAmount}
-                  onChange={(e) => setDepositAmount(e.target.value)}
-                  placeholder="250.00"
-                  className="w-full bg-[var(--sw-surface-muted)] border border-[var(--sw-border)] rounded-2xl px-4 py-3 text-[15px] font-semibold tabular-nums focus:outline-none focus:border-[var(--sw-blue)]"
-                />
+                {activeInv ? (
+                  <div className="space-y-3">
+                    <div className="flex items-end justify-between gap-2 tabular-nums">
+                      <div className="min-w-0">
+                        <p className="text-[11px] text-(--sw-text-muted) truncate">{activeInv.issuer}</p>
+                        <p className="text-[14px] font-bold text-(--sw-text) truncate">{activeInv.productName}</p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="text-[18px] font-extrabold text-(--sw-blue)">{show(activeInv.grossValue)}</p>
+                        <p className="text-[10.5px] text-(--sw-text-muted)">Líq. est.: {show(activeInv.netValue)}</p>
+                      </div>
+                    </div>
+
+                    {!hideValues && activeInv.monthlySeries && activeInv.monthlySeries.length > 1 && (
+                      <MiniAreaChart points={activeInv.monthlySeries} height={92} showLabels={false} />
+                    )}
+
+                    <div className="flex items-center justify-between text-[11.5px] text-(--sw-text-secondary) pt-2 border-t border-(--sw-border) tabular-nums">
+                      <span>Patrimônio total: <strong className="text-(--sw-text)">{show(data.investments.totalValue)}</strong></span>
+                      {data.investments.investorProfile && (
+                        <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-full bg-(--sw-blue-soft) text-(--sw-blue)">
+                          Perfil {data.investments.investorProfile}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <p className="text-[12.5px] text-(--sw-text-secondary)">
+                      Comece a investir em Renda Fixa, Fundos ou Renda Variável a partir de R$ 50,00.
+                    </p>
+                    <Link href="/investments" className="samsung-btn-outline inline-block px-4 py-2 text-[12px] font-semibold">
+                      Explorar investimentos
+                    </Link>
+                  </div>
+                )}
               </div>
 
-              <button
-                type="submit"
-                disabled={depositBusy}
-                className="w-full samsung-btn-primary py-3.5 text-[14px] font-semibold disabled:opacity-50 cursor-pointer"
-              >
-                {depositBusy ? 'Enfileirando...' : 'Confirmar depósito'}
-              </button>
-            </form>
-          </div>
-        </div>
+              {/* CRÉDITO & SEGUROS LADO A LADO */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Link href="/credit" className="samsung-card sw-card-lift p-5 space-y-2.5 block">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-[14px] font-bold text-(--sw-text)">
+                      <Landmark size={16} className="text-(--sw-blue)" /> Crédito
+                    </span>
+                    <ArrowUpRight size={15} className="text-(--sw-text-muted)" />
+                  </div>
+                  <p className="text-[11px] text-(--sw-text-muted)">Disponível no banco</p>
+                  <p className="text-[20px] font-bold text-(--sw-success) tabular-nums">{show(data.credit.totalBankAvailable)}</p>
+                  <p className="text-[11px] text-(--sw-text-secondary)">
+                    Momento: <strong>{data.credit.scoreBand}</strong> ({data.credit.creditScore})
+                  </p>
+                </Link>
+
+                <Link href="/services" className="samsung-card sw-card-lift p-5 space-y-2.5 block">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-[14px] font-bold text-(--sw-text)">
+                      <Shield size={16} className="text-(--sw-blue)" /> Seguros
+                    </span>
+                    <ArrowUpRight size={15} className="text-(--sw-text-muted)" />
+                  </div>
+                  <p className="text-[11px] text-(--sw-text-muted)">Apólices ativas</p>
+                  <p className="text-[20px] font-bold text-(--sw-text) tabular-nums">{data.insurances.activeCount}</p>
+                  <p className="text-[11px] text-(--sw-text-secondary) tabular-nums">
+                    Cobertura: <strong>{show(data.insurances.totalCoverage)}</strong>
+                  </p>
+                </Link>
+              </div>
+
+              {data.openDisputesCount > 0 && (
+                <Link href="/disputes" className="samsung-card sw-card-lift p-4 flex items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-2 text-[13px] font-semibold text-(--sw-text)">
+                    <Flag size={16} className="text-(--sw-warning)" />
+                    Você tem {data.openDisputesCount} contestação(ões) em andamento
+                  </span>
+                  <span className="text-[12px] font-bold text-(--sw-blue)">Acompanhar</span>
+                </Link>
+              )}
+            </div>
+          </section>
+        </>
       )}
     </div>
   );

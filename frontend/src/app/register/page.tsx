@@ -66,19 +66,19 @@ export default function RegisterPage() {
           type="button"
           onClick={toggleTheme}
           aria-label="Alternar tema"
-          className="absolute right-5 top-5 p-2 rounded-full bg-[var(--sw-surface-muted)] hover:bg-[var(--sw-surface-hover)] text-[var(--sw-text)] transition-colors cursor-pointer"
+          className="absolute right-5 top-5 p-2 rounded-full bg-(--sw-surface-muted) hover:bg-(--sw-surface-hover) text-(--sw-text) transition-colors cursor-pointer"
         >
           {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
         </button>
 
         <div className="flex flex-col items-center text-center mb-7">
           <SamsungLogo className="h-[15px] w-auto" />
-          <h1 className="text-[24px] font-bold tracking-tight text-[var(--sw-text)] mt-2.5">
+          <h1 className="text-[24px] font-bold tracking-tight text-(--sw-text) mt-2.5">
             Abrir nova conta
           </h1>
-          <p className="text-[13px] text-[var(--sw-text-secondary)] mt-1">
+          <p className="text-[13px] text-(--sw-text-secondary) mt-1">
             Emitida por{' '}
-            <strong className="font-semibold text-[var(--sw-text)]">
+            <strong className="font-semibold text-(--sw-text)">
               999 - Banco Samsung Brasil S.A.
             </strong>{' '}
             (Sandbox).
@@ -101,7 +101,7 @@ export default function RegisterPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1.5 ml-1">
+            <label className="block text-[12px] font-semibold text-(--sw-text-secondary) mb-1.5 ml-1">
               Nome completo
             </label>
             <input
@@ -115,7 +115,7 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1.5 ml-1">
+            <label className="block text-[12px] font-semibold text-(--sw-text-secondary) mb-1.5 ml-1">
               CPF fictício (apenas números)
             </label>
             <input
@@ -130,7 +130,7 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1.5 ml-1">
+            <label className="block text-[12px] font-semibold text-(--sw-text-secondary) mb-1.5 ml-1">
               Senha
             </label>
             <input
@@ -144,7 +144,7 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label className="block text-[12px] font-semibold text-[var(--sw-text-secondary)] mb-1.5 ml-1">
+            <label className="block text-[12px] font-semibold text-(--sw-text-secondary) mb-1.5 ml-1">
               Confirmar senha
             </label>
             <input
@@ -167,11 +167,11 @@ export default function RegisterPage() {
           </button>
         </form>
 
-        <p className="text-center text-[13px] text-[var(--sw-text-secondary)] mt-6">
+        <p className="text-center text-[13px] text-(--sw-text-secondary) mt-6">
           Já tem conta?{' '}
           <Link
             href="/login"
-            className="text-[var(--sw-blue)] hover:underline font-semibold"
+            className="text-(--sw-blue) hover:underline font-semibold"
           >
             Fazer login
           </Link>

@@ -2,6 +2,7 @@ package com.wallet.application;
 
 import com.wallet.domain.Account;
 import com.wallet.domain.AuditLog;
+import com.wallet.domain.RewardPointEntry;
 import com.wallet.domain.Transaction;
 import com.wallet.domain.WalletPass;
 import com.wallet.infrastructure.pix.PixProtocolUtils;
@@ -226,6 +227,16 @@ public class WalletPassController {
         }
 
         account.persist();
+
+        RewardPointEntry entry = new RewardPointEntry();
+        entry.accountId = accountId;
+        entry.sourceType = "REDEEM";
+        entry.referenceId = opt.id();
+        entry.description = "Resgate: " + opt.title();
+        entry.points = -opt.pointsCost();
+        entry.balanceAfter = account.rewardsPoints;
+        entry.persist();
+
         new AuditLog(accountId, "REWARDS_REDEEMED", opt.title() + " (-" + opt.pointsCost() + " pts)").persist();
 
         return Response.ok(Map.of(
@@ -233,4 +244,17 @@ public class WalletPassController {
             "remainingPoints", account.rewardsPoints
         )).build();
     }
+
+    @GET
+    @Path("/rewards/statement")
+    @RolesAllowed("USER")
+    public Response getRewardsStatement() {
+        UUID accountId = UUID.fromString(jwt.getName());
+        List<RewardPointEntry> entries = RewardPointEntry.find(
+            "accountId = ?1 order by createdAt desc",
+            accountId
+        ).page(0, 100).list();
+        return Response.ok(entries).build();
+    }
+
 }
