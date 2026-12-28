@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Calendar, Plane, Trash2, Users } from 'lucide-react';
 import { SamsungLogo } from '@/components/SamsungLogo';
@@ -52,8 +53,10 @@ export function DragonPassCard({
   cardMasked?: string;
   onCancel: (id: string) => void;
 }) {
-  const year = new Date().getFullYear();
-  const validUntil = `31/12/${year}`;
+  const [validUntil, setValidUntil] = useState('31/12/2026');
+  useEffect(() => {
+    setValidUntil(`31/12/${new Date().getFullYear()}`);
+  }, []);
   const memberCode = (pass.qrToken || 'DP9990000000').replace(/[^A-Z0-9]/gi, '').slice(0, 14).toUpperCase();
 
   return (

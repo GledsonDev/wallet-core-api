@@ -153,7 +153,7 @@ export default function ServicesInsurancePage() {
   // Modal Acionar Sinistro
   const [claimPolicy, setClaimPolicy] = useState<PolicyItem | null>(null);
   const [incidentType, setIncidentType] = useState('');
-  const [incidentDate, setIncidentDate] = useState(new Date().toISOString().slice(0, 10));
+  const [incidentDate, setIncidentDate] = useState('');
   const [incidentDesc, setIncidentDesc] = useState('');
   const [claimErr, setClaimErr] = useState('');
 
@@ -183,6 +183,7 @@ export default function ServicesInsurancePage() {
   }
 
   useEffect(() => {
+    setIncidentDate((prev) => prev || new Date().toISOString().slice(0, 10));
     if (!localStorage.getItem('wallet_token')) {
       router.replace('/login');
       return;

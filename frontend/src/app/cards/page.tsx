@@ -311,6 +311,7 @@ export default function CardsPage() {
   const [dpAirport, setDpAirport] = useState('GRU');
   const [dpLounge, setDpLounge] = useState('Sala VIP Terminal 3 (DragonPass)');
   const [dpGuests, setDpGuests] = useState(0);
+  const [currentYear, setCurrentYear] = useState(2026);
   const [dpBusy, setDpBusy] = useState(false);
 
   // Passes
@@ -386,6 +387,7 @@ export default function CardsPage() {
   }
 
   useEffect(() => {
+    setCurrentYear(new Date().getFullYear());
     const token = localStorage.getItem('wallet_token');
     if (!token) {
       router.replace('/login');
@@ -938,7 +940,7 @@ export default function CardsPage() {
           <div className="samsung-card xl:col-span-4 p-6 space-y-4 self-start">
             <h2 className="text-[17px] font-bold text-(--sw-text)">Gerar Passe Sala VIP</h2>
             <p className="text-[12px] text-(--sw-text-secondary) leading-relaxed">
-              Emita seu passe digital DragonPass vinculado ao seu cartão Visa pelo Visa Airport Companion. Válido até 31/12/{new Date().getFullYear()}.
+              Emita seu passe digital DragonPass vinculado ao seu cartão Visa pelo Visa Airport Companion. Válido até 31/12/{currentYear}.
             </p>
             {eligibleCards.length === 0 ? (
               <div className="p-4 rounded-2xl sw-alert-warning text-[12px]">
