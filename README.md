@@ -1,98 +1,219 @@
-# Samsung Wallet · Core Banking (Sandbox)
+# Samsung Wallet — Core Banking Educacional (`v2.0.0`)
 
-Plataforma de carteira digital e Core Banking educacional inspirada no **Samsung Wallet** e na identidade visual da **Samsung (One UI / Samsung.com)**, desenvolvida com aderência rigorosa às regras do Sistema Financeiro Nacional (**BACEN · CMN · FEBRABAN · SUSEP · LGPD**).
+Plataforma digital full-stack inspirada no ecossistema **Samsung Wallet / Banco Samsung Brasil S.A. (999)**, construída com **Quarkus (Java 21)** no backend, **Next.js 16 (TypeScript + Tailwind CSS v4 + Fluid Design)** no frontend e **PostgreSQL** versionado com **Flyway**.
 
-> **Aviso:** Este projeto é um simulador educacional (*Sandbox*). Não processa valores reais nem armazena dados pessoais reais. Utilize apenas informações fictícias.
+> **Aviso de escopo:** projeto educacional e de portfólio, sem vínculos comerciais com a Samsung Electronics ou bandeira Visa. Nenhum dado pessoal ou financeiro real é utilizado.
 
 ---
 
-## Arquitetura
+## Sumário
 
-O backend é estruturado como um **Monólito Modular orientado a eventos** (`com.wallet.modules.*`), combinando consistência transacional ACID no PostgreSQL com processamento assíncrono via RabbitMQ e cache/idempotência no Redis.
+1. [Arquitetura do Sistema](#arquitetura-do-sistema)
+2. [Stack Tecnológica](#stack-tecnológica)
+3. [Funcionalidades Principais](#funcionalidades-principais)
+4. [Banco de Dados (PostgreSQL + Flyway)](#banco-de-dados-postgresql--flyway)
+5. [Mapa de Rotas do Frontend](#mapa-de-rotas-do-frontend)
+6. [Segurança e Conformidade](#segurança-e-conformidade)
+7. [Observabilidade, Testes e CI/CD](#observabilidade-testes-e-cicd)
+8. [Como Executar Localmente](#como-executar-localmente)
+9. [Deploy em Nuvem Gratuita](#deploy-em-nuvem-gratuita)
+10. [Fluxo de Branches e Release](#fluxo-de-branches-e-release)
+
+---
+
+## Arquitetura do Sistema
+
+```mermaid
+flowchart LR
+    User([Cliente / Navegador]) -->|HTTPS + OWASP Headers| FE[Next.js 16 · App Router<br/>Fluid Design Light/Dark<br/>Vercel Hobby]
+    FE -->|REST JSON + JWT Bearer<br/>CORS Restrito| BE[Quarkus 3 · Java 21<br/>Docker fast-jar<br/>Render Free]
+    FE -.->|Consulta CEP| ViaCEP[ViaCEP API]
+    BE -->|JDBC Pool · Flyway<br/>SSL require| DB[(PostgreSQL<br/>Neon Free · 26 tabelas)]
+    BE -.->|Idempotência / Cache| Redis[(Redis · Upstash Free)]
+    BE -.->|Mensageria opcional| MQ[(RabbitMQ · CloudAMQP)]
+    BE -->|Readiness / Liveness| Health[/q/health/live & ready/]
+```
+
+### Estrutura de Diretórios
+
+```text
+wallet-core-api/
+├── .github/workflows/ci.yml              # CI/CD: Maven tests + TypeScript + next build
+├── .env.example                          # Referência de variáveis de ambiente (sem segredos)
+├── render.yaml                           # Blueprint Render Free (Docker + Health Check)
+├── scripts/generate-prod-secrets.ps1     # Gerador local de chaves RSA/AES e SToken (.secrets/)
+├── backend/
+│   ├── Dockerfile                        # Multi-stage Java 21 (fast-jar, usuário não-root)
+│   └── src/main/
+│       ├── java/com/wallet/
+│       │   ├── application/              # CardService, CardBillingService, AccountService...
+│       │   ├── domain/                   # Entidades core (Account, Card, Transaction...)
+│       │   ├── infrastructure/           # Security (SToken, Crypto, Guards), Calendar, Health
+│       │   └── modules/                  # campaigns, cards, credit, disputes, insurance,
+│       │                                 # investments, overview, profile, rewards,
+│       │                                 # statement, transfers
+│       └── resources/
+│           ├── application.properties
+│           ├── application-prod.properties
+│           └── db/migration/             # V1__baseline_schema.sql, V2, V3 (Flyway)
+└── frontend/
+    ├── vercel.json                       # Cabeçalhos OWASP (CSP/HSTS/X-Frame-Options...)
+    └── src/
+        ├── app/                          # Rotas App Router + animations.css (Fluid Glass)
+        ├── components/                   # AppShell, TopNavbar, AuthStepUpModal, DragonPassCard...
+        └── lib/                          # api.ts, viacep.ts, passwordRules.ts, institution.ts
+```
+
+---
+
+## Stack Tecnológica
 
 | Camada | Tecnologias |
-| :--- | :--- |
-| **Backend** | Java 21 · Quarkus 3.x · Hibernate ORM Panache · SmallRye JWT · RabbitMQ · Redis · Bucket4j · OpenAPI / Swagger UI |
-| **Banco de Dados** | PostgreSQL 14+ |
-| **Frontend** | Next.js (App Router) · TypeScript · Tailwind CSS v4 · Lucide Icons · `qrcode.react` |
-| **Segurança** | AES-256 · BCrypt · HMAC-SHA256 · SToken (TOTP 6 dígitos / 30s estrito / uso único) · Sessão 15 min · Headers OWASP · Ofuscação de Logs |
+| --- | --- |
+| **Backend** | Java 21, Quarkus 3, Hibernate ORM with Panache, SmallRye JWT (RSA), SmallRye Health, Flyway, BCrypt, OpenAPI |
+| **Frontend** | Next.js 16.4.4 (App Router + Turbopack), React, TypeScript, Tailwind CSS v4, Lucide Icons, `qrcode.react` |
+| **Banco & Infra** | PostgreSQL (Neon Free), Redis (Upstash — opcional), RabbitMQ (CloudAMQP — opcional), Docker |
+| **CI/CD & Cloud** | GitHub Actions, Vercel (Hobby), Render (Free Docker Web Service) |
 
 ---
 
-## Funcionalidades Implementadas
+## Funcionalidades Principais
 
-### 1. Identidade Visual & Experiência Samsung (One UI)
-* **Logo oficial vetorial da Samsung** e **Logo oficial da Visa** adaptativos ao modo claro, modo noturno e impressão PDF A4.
-* **Loading oficial estilo Samsung One UI** (4 esferas na paleta Samsung) e micro-animações discretas.
-* **Layout responsivo amplo (`max-w-[1480px]`)** com grids de 12 colunas otimizados para desktop e mobile.
-* **Home consolidada (`/`):** saldo disponível, saldo bloqueado (MED), banner de faturas fechadas/vencidas em destaque, carrossel interativo de cartões Banco Samsung + consolidado de limites, mini-gráfico de investimentos com navegação entre posições, resumo de crédito e seguros.
+* **Conta Corrente, Cheque Especial e Extrato (`/`, `/extract`, `/extract/[id]`):**
+  * Saldo negativo real ao acionar Cheque Especial ou Adiantamento a Depositante, com amortização automática ao receber créditos.
+  * Painel diário do Cheque Especial (valor em uso, dias utilizados, juros `7,99% a.m.` pro-rata diário e IOF `0,38% + 0,0082% a.d.`).
+  * Aba **Lançamentos futuros** em tempo real (provisões de juros/IOF, resgates D+1/D+2 de investimentos, parcelas de crédito e agendamentos como salário/tarifas).
+  * Comprovante detalhado e limpo (sem expor uso de Cheque Especial/AD), com **Quem enviou** e **Quem recebeu**, modo de impressão claro de alto contraste e nome descritivo automático ao salvar como PDF.
+* **Pix e Transferências (`/pix`, `/transfers`):**
+  * Chave Pix CPF vinculada automaticamente ao titular, sem digitação manual.
+  * Consulta prévia ao recebedor (DICT) antes de confirmar Pix por chave ou Copia e Cola.
+  * Origem em **Conta Corrente** (com aviso prévio de Cheque Especial/AD) ou **Cartão de Crédito** (até 12x com cálculo de juros, IOF e CET).
+  * Confirmação animada com comprovante instantâneo lado a lado.
+* **Cartões, Faturas e Entrega (`/cards`, `/cards/[id]`):**
+  * Cartões físicos com envio simulado (rastreio, bloqueio prévio e desbloqueio via últimos 4 dígitos + CVV), sem botão de exibir CVV após ativação.
+  * Até 10 cartões virtuais (recorrente ou temporário 24h) com revelação protegida.
+  * Cartões de outros bancos isolados exclusivamente para pagamentos via Samsung Wallet.
+  * Fatura PDF A4 com Pix + Boleto sem quebra de página, encargos pós-vencimento lançados na fatura seguinte e pagamento a maior gerando saldo credor negativo.
+* **Crédito e Financiamentos (`/credit`):**
+  * Empréstimo Pessoal, Financiamento de Veículo e Imobiliário (SAC/Price, entrada mínima 20%, FGTS, limite de 30% da renda, dia de vencimento e carência de 30/45/60 dias).
+  * Modal detalhado por contrato: número do contrato, taxas, IOF, CET, datas de início/próximo vencimento/término, cronograma completo e **antecipação/amortização** (por parcelas, por valor reduzindo prazo ou parcela, ou quitação total com desconto de juros).
+* **Investimentos (`/investments`):**
+  * Questionário de Perfil do Investidor (Suitability), alerta de desenquadramento, lâminas completas com escala de risco, composição, IOF/IR regressivos ou isenção (LCI) e simulador de 12 meses.
+  * Resgate parcial ou total individual respeitando regras reais: `D+0`, `D+1` útil, `D+2` úteis (com fila de liquidação), carência de 90 dias e vencimento.
+* **Samsung Rewards, DragonPass, Seguros e Contestações (`/cards`, `/services`, `/disputes`):**
+  * Níveis Bronze/Prata/Ouro com **duplo critério** (compras via Samsung Wallet ou gastos mensais nos cartões Banco Samsung).
+  * Resgate para Uber Gift Card, Cashback e milhas aéreas; promoção Desafio Samsung; passes DragonPass (Visa Airport Companion) válidos até 31/12.
+  * Planos de seguros com apólice/sinistro e contestações separadas com timeline para **Pix (MED — BACEN)** e **Cartão (Chargeback — Visa)**.
+* **Onboarding, Perfil e Páginas Legais (`/register`, `/profile`, `/seguranca`, `/privacidade`, `/termos`):**
+  * Abertura em 3 etapas com ViaCEP, atribuição de Agência e Conta (`999`), consentimentos SCR/SICOR, gestão de bens patrimoniais, revogação de dispositivos e 3 senhas independentes.
+  * Páginas institucionais completas: Central de Segurança, Política de Privacidade (LGPD) e Termos e Condições Gerais.
+* **Backoffice & Simulador Oculto (`/security`):**
+  * Acesso restrito por 5 cliques no logo ou `Ctrl + Shift + A` + credencial de operador, reunindo logs de auditoria e simuladores (compras, webhook, atraso, aprovação de propostas, liquidação de resgates, lançamentos futuros e dias de Cheque Especial).
 
-### 2. Core Banking, Pix, Transferências & Comprovantes
-* **Depósitos assíncronos** via RabbitMQ com chave de idempotência (`idempotencyKey`) no Redis.
-* **Pix completo (`/pix` e `/transfers`):** diretório **DICT**, geração de `EndToEndId` (32 caracteres), **BR Code EMV estático e dinâmico** (CRC16-CCITT), parser TLV, Pix Copia e Cola, **Pix por Agência/Conta** e **TED**.
-* **Extrato e Comprovante Oficial (`/extract` e `/extract/[id]`):** layout A4 para impressão/PDF com dados mascarados LGPD, autenticação HMAC-SHA256, QR Code de verificação e botão de contestação **MED**.
+---
 
-### 3. Cartões Visa Brasil, Virtuais, Entrega & Fatura PDF (`/cards` e `/cards/[id]`)
-* **Modelo Físico-Mestre + até 10 Virtuais Vinculados:** emissão principal física (`Visa Classic`, `Gold`, `Platinum`, `Signature`, `Infinite` e `Infinite Private`) com envio simulado, código de rastreamento (`SW-BR-...`), bloqueio prévio até a entrega e desbloqueio validando **4 últimos dígitos + CVV + senha + SToken**.
-* **Cartões Virtuais:** modalidades **Temporário 24h** e **Recorrente**, limite próprio via slider (≤ físico), fatura consolidada no físico e revelação de **16 dígitos + CVV** protegida por step-up (oculta em 30s).
-* **Cartões de Outros Bancos:** cadastro apenas para pagamentos via Samsung Wallet (sem exibição na Home), pontuando nas faixas **Bronze (10 pts)**, **Prata (20 pts)** e **Ouro (30 pts)** por compra no mês.
-* **Calendário Bancário Brasileiro (`BrazilianBusinessDayUtils`):** fechamento 7 dias antes do vencimento e prorrogação automática para o próximo dia útil em finais de semana e feriados bancários nacionais.
-* **Pagamentos, Antecipação, Rotativo & Limite Negativo:** antecipação e pagamento parcial antes do vencimento sem encargos; pagamento pós-vencimento com mínimo (15%), rotativo por categoria, pagamento abaixo do mínimo com atraso (`OVERDUE_PARTIAL`, multa 2% + mora 1% a.m. + IOF) e **trava legal de 100%** (Lei nº 14.690/2023); suporte a limite disponível negativo quando reduzido pelo banco.
-* **Fatura PDF Completa (`InvoicePdfDocument`):** layout 100% Samsung em A4, lançamentos agrupados por final do cartão (`Físico` / `Virtual Recorrente` / `Virtual 24h`) com canal (`Online` / `Loja física`) e pontos ganhos, encargos + CET, QR Code Pix + Copia e Cola e Ficha de Compensação (boleto com linha digitável e código de barras SVG protegido contra quebra de página).
-* **Modal de Isenção de Anuidade:** progresso em tempo real por gastos mensais ou investimentos.
+## Banco de Dados (PostgreSQL + Flyway)
 
-### 4. DragonPass, Samsung Rewards & Desafio Samsung
-* **DragonPass (Visa Airport Companion):** passe digital realista com QR Code, código de membro, bandeira, banco, titular e validade até `31/12` do ano vigente.
-* **Samsung Rewards:** extrato completo de pontos (`RewardPointEntry`), simulador em tempo real para **Cashback** e **Uber Gift Card** (gerando código PIN + passo a passo de resgate), e transferência para **Smiles**, **LATAM Pass**, **Azul Fidelidade** e **TAP Miles&Go** com validações reais de titularidade e prazo.
-* **Desafio Samsung:** metas mensais de gastos com escolha de bônus em pontos ou cashback.
+Migrations em `backend/src/main/resources/db/migration/`:
+* `V1__baseline_schema.sql` — schema base das 26 tabelas.
+* `V2__modules_5c_5d_tables.sql` — DDL idempotente dos módulos 5C/5D e colunas incrementais.
+* `V3__production_indexes.sql` — índices de performance condicionais.
 
-### 5. Crédito & Cheque Especial (`/credit`)
-* **Meu Momento de Crédito:** score interno (0–1000), situação cadastral e consolidado de todas as linhas pré-aprovadas, em uso e disponíveis.
-* **Propostas Realistas:** Empréstimo Pessoal, Financiamento de Veículo e Financiamento Imobiliário (**SAC / Price**, entrada mínima de 20%, FGTS opcional, validação de comprometimento máximo de **30% da renda**) com fluxo de análise de crédito (`UNDER_ANALYSIS`).
-* **Cheque Especial Automático:** acionado automaticamente quando falta saldo e coberto na entrada de créditos; controles de contratar, ajustar limite via slider ou cancelar; transparência regulatória (taxa 7,99% a.m. sob teto CMN 4.765/2019, IOF, CET e tarifa zero).
+| Domínio | Tabelas (`public.*`) |
+| --- | --- |
+| **Contas & Extrato** | `accounts`, `transactions`, `overdraft_trackers`, `scheduled_entries` |
+| **Perfil & Segurança** | `customer_profiles`, `customer_assets`, `user_devices`, `card_pin_credentials`, `audit_logs` |
+| **Pix** | `pix_keys`, `pix_charges` |
+| **Cartões & Wallet** | `cards`, `card_purchases`, `card_installments`, `card_invoices`, `wallet_passes`, `lounge_passes` |
+| **Crédito** | `credit_contracts` |
+| **Investimentos** | `investment_positions`, `investment_redemptions` |
+| **Rewards & Campanhas** | `reward_point_entries`, `challenge_participations` |
+| **Seguros & Contestações** | `insurance_policies`, `insurance_claims`, `dispute_cases` |
+| **Legado (template)** | `myentity` *(opcional limpar junto da classe se existir)* |
 
-### 6. Investimentos (`/investments`)
-* **Perfil do Investidor (Suitability):** questionário de 5 perguntas (`CONSERVADOR`, `MODERADO`, `ARROJADO`) com opção de refazer.
-* **Carteira Completa:** Renda Fixa (`CDB`, `Tesouro Selic`, `LCI`), Fundo Multimercado (`Investback`), Renda Variável (`ETF`, `FII`) e **CDB Mais Limite**.
-* **Tributação & Gráficos:** cálculo de valor bruto vs líquido com tabela regressiva oficial de **IOF (dias 1–29)** e **IR**, gráficos de evolução (**Diária, Mensal e Anual/Total**) e composição percentual da carteira.
+---
 
-### 7. Seguros SUSEP (`/services`) & Contestações (`/disputes`)
-* **Seguros:** 4 categorias (`Residencial`, `Samsung Care+`, `Vida` e `Cartão & Pix Protegido`) × 3 planos cada, formulário contextual obrigatório (endereço/CEP, IMEI, beneficiário), emissão de apólice numerada (`APOL-999-...`), detalhes completos e abertura de sinistro (`SIN-999-...`).
-* **Contestações:** página dedicada separando **Pix (MED — Banco Central)** e **Cartão (Chargeback Visa)** com prazos legais e timeline de etapas.
+## Mapa de Rotas do Frontend
 
-### 8. Segurança Bancária & Backoffice Oculto (`/security` e `/simulator`)
-* **SToken:** código de 6 dígitos (HMAC-SHA256), validade estrita de **30 segundos**, **uso único (anti-replay)** e bloqueio temporário após 5 tentativas inválidas.
-* **Sessão Internet Banking:** timeout automático após **15 minutos** de inatividade com aviso nos últimos 60s e renovação silenciosa de JWT durante o uso.
-* **Hardening:** `SecurityHeadersFilter`, `ProductionSecretsGuard` (*fail-fast* em produção) e `LogObfuscationFilter`.
-* **Acesso Oculto à Auditoria:** 5 cliques no logo **SAMSUNG** ou `Ctrl + Shift + A` com login diferenciado de operador backoffice.
+| Rota | Acesso | Descrição |
+| --- | --- | --- |
+| `/login` | Pública | Acesso em 2 colunas (CPF e senha + Como funciona?) |
+| `/register` | Pública | Abertura de conta digital em 3 etapas com ViaCEP |
+| `/seguranca` | Pública | Central de Segurança e Prevenção a Fraudes |
+| `/privacidade` | Pública | Política de Privacidade e LGPD |
+| `/termos` | Pública | Termos e Condições Gerais de Uso |
+| `/` | Autenticada | Visão geral, saldo, mini-gráfico de investimentos e cartões Samsung |
+| `/extract` · `/extract/[id]` | Autenticada | Extrato amplo, Cheque Especial diário, lançamentos futuros e comprovante PDF |
+| `/pix` · `/transfers` | Autenticada | Chaves/QR Pix e transferências com consulta DICT e opção Crédito |
+| `/cards` · `/cards/[id]` | Autenticada | Carteira, entrega/CVV, virtuais, faturas PDF, Rewards e DragonPass |
+| `/credit` | Autenticada | Limites, Cheque Especial, propostas e antecipação/cronograma |
+| `/investments` | Autenticada | Suitability, lâminas, IR/IOF, composição e resgate parcial |
+| `/services` · `/disputes` | Autenticada | Seguros, sinistros e contestações MED / Chargeback |
+| `/profile` | Autenticada | Dados cadastrais, bens, SCR/SICOR, dispositivos e central de senhas |
+| `/security` | Operador | Trilha de auditoria e Central de Simulação |
+
+---
+
+## Segurança e Conformidade
+
+* **Criptografia:** AES-256 para dados sensíveis em repouso (CPF, chaves Pix, número do cartão e CVV); BCrypt para senhas.
+* **Autenticação:** JWT assinado com par de chaves RSA 2048-bit + timeout de sessão por inatividade (15 min).
+* **Step-Up (SToken):** código HMAC-SHA256 de 6 dígitos com validade estrita de 30 s, uso único (anti-replay) e bloqueio contra força bruta.
+* **Política de senhas:** bloqueio de sequências, repetições, palavras óbvias, primeiro nome, data/ano de nascimento e trechos do CPF no cadastro e em alterações, exigindo validação da senha atual na troca.
+* **Fail-fast de produção (`ProductionSecretsGuard`):** impede boot em `QUARKUS_PROFILE=prod` com segredos padrão de sandbox.
+* **Cabeçalhos OWASP (`frontend/vercel.json`):** `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` e `HSTS`.
+
+---
+
+## Observabilidade, Testes e CI/CD
+
+* **Health Checks (SmallRye Health):**
+  * `GET /q/health/live` — status da aplicação (`wallet-core-api-liveness` + versão).
+  * `GET /q/health/ready` — verificação ativa de conexão PostgreSQL (`wallet-core-db-readiness`).
+* **Testes automatizados (`backend/src/test/`):** inclui `PasswordPolicyTest` (regras bancárias de senha e PINs) e `InvestmentCatalogTest` (regras de liquidez, carência, vencimento, isenção e composição).
+* **GitHub Actions (`.github/workflows/ci.yml`):** executa `./mvnw -B clean test` no backend e `npx tsc --noEmit && npm run build` no frontend a cada push/PR em `dev`, `hmg` e `main`.
 
 ---
 
 ## Como Executar Localmente
 
-### Pré-requisitos
-* Java 21+ · Node.js 20+ · Docker (PostgreSQL, RabbitMQ e Redis)
-
-### Backend (Quarkus)
-```bash
+```powershell
+# 1. Infraestrutura local (PostgreSQL, Redis, RabbitMQ)
 cd backend
-./mvnw quarkus:dev
-```
-* API: `http://localhost:8080` · Swagger UI: `http://localhost:8080/q/swagger-ui`
+docker compose up -d
 
-### Frontend (Next.js)
-```bash
-cd frontend
+# 2. Backend Quarkus (porta 8080)
+./mvnw quarkus:dev
+
+# 3. Frontend Next.js (em outro terminal, porta 3000)
+cd ..\frontend
 npm install
 npm run dev
 ```
-* Aplicação: `http://localhost:3000`
 
-### Testes e Validação
-```bash
-# Backend
-cd backend && ./mvnw clean test
+---
 
-# Frontend
-cd frontend && npx tsc --noEmit
+## Deploy em Nuvem Gratuita
+
+| Camada | Provedor (Free) | Configuração principal |
+| --- | --- | --- |
+| **PostgreSQL** | Neon (`neon.tech`) | URL JDBC com `?sslmode=require` |
+| **Backend** | Render (`render.com`) | Blueprint `render.yaml` (Docker em `backend/`), Secret Files `/etc/secrets/privateKey.pem` e `publicKey.pem`, health check `/q/health/ready` |
+| **Frontend** | Vercel (`vercel.com`) | `Root Directory = frontend`, `NEXT_PUBLIC_API_URL=https://<app>.onrender.com/api/v1`, `NEXT_PUBLIC_SANDBOX_MODE=false` |
+| **Redis (opcional)** | Upstash | Variável `REDIS_URL` com TLS (`rediss://...`) |
+
+Gere os segredos localmente antes de subir no Render:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\generate-prod-secrets.ps1
+```
+
+*(A pasta `.secrets/` está listada no `.gitignore` e não deve ser versionada. Consulte `.env.example` para todas as variáveis.)*
+
+---
+
+## Fluxo de Branches e Release
+
+```text
+dev  ──►  hmg (homologação)  ──►  main (produção + tag v2.0.0)
 ```

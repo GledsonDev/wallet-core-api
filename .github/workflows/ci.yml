@@ -1,0 +1,69 @@
+name: CI — Samsung Wallet Core Banking
+
+on:
+  push:
+    branches: [dev, hmg, main]
+  pull_request:
+    branches: [dev, hmg, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-test:
+    name: Backend (Java 21 · Quarkus · Maven)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Grant execute permission to mvnw
+        run: chmod +x mvnw
+
+      - name: Run Maven unit & integration tests
+        run: ./mvnw -B clean test
+
+  frontend-build:
+    name: Frontend (Node 22 · TypeScript · Next.js 16)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_PUBLIC_API_URL: https://wallet-core-api.onrender.com/api/v1
+      NEXT_PUBLIC_SANDBOX_MODE: "false"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+
+      - name: Production build (next build)
+        run: npm run build

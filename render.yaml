@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: wallet-core-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    autoDeploy: true
+    healthCheckPath: /q/health/ready
+    envVars:
+      - key: QUARKUS_PROFILE
+        value: prod
+      - key: HIBERNATE_GENERATION
+        value: validate
+      - key: QUARKUS_DATASOURCE_JDBC_URL
+        sync: false
+      - key: QUARKUS_DATASOURCE_USERNAME
+        sync: false
+      - key: QUARKUS_DATASOURCE_PASSWORD
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: WALLET_SECURITY_STOKEN_MASTER_SECRET
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      # Opcional caso utilize CloudAMQP gratuito:
+      # - key: RABBITMQ_HOST
+      #   sync: false
+      # - key: RABBITMQ_PORT
+      #   sync: false
+      # - key: RABBITMQ_USERNAME
+      #   sync: false
+      # - key: RABBITMQ_PASSWORD
+      #   sync: false
+      # - key: RABBITMQ_SSL
+      #   value: "true"
